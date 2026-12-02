@@ -1,20 +1,21 @@
 cff-version: 1.2.0
-message: "Please cite the Reference-Tail Trust manuscript when using the method."
+message: "Please cite the Reference-Tail Trust paper when using the method or this code."
 title: "Reference-Tail Trust"
 type: software
 version: 1.0.0
 authors:
   - given-names: Abdolvahab
     family-names: Khalili Sadaghiani
-  - given-names: Jose
-    family-names: Nunez-Yanez
+    affiliation: "Linköping University"
+    orcid: "https://orcid.org/0000-0003-4870-2768"
+repository-code: "https://github.com/VKHS/RTT"
 preferred-citation:
   type: article
   title: "Reference-Tail Trust: Certified Probability Floors for Learned Updates Inside a Deployed Network"
   authors:
     - given-names: Abdolvahab
       family-names: Khalili Sadaghiani
-    - given-names: Jose
-      family-names: Nunez-Yanez
+      affiliation: "Linköping University"
+      orcid: "https://orcid.org/0000-0003-4870-2768"
   year: 2026
   url: "https://arxiv.org/abs/2609.34904"

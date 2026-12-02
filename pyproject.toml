@@ -10,7 +10,6 @@ readme = "README.md"
 requires-python = ">=3.11"
 authors = [
   {name = "Abdolvahab Khalili Sadaghiani"},
-  {name = "Jose Nunez-Yanez"},
 ]
 keywords = ["graph-neural-networks", "adaptation", "risk-control", "reproducibility"]
 classifiers = [
