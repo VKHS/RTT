@@ -137,7 +137,8 @@ def init_suite(args) -> int:
     cfg = _api.config_from_args(args)
     _api.write_suite_config(suite, cfg, args)
     opts = {"breadth": bool(args.breadth), "swap_heads": bool(args.swap_heads), "dev_shard": args.dev_shard,
-            "audit_shard": args.audit_shard, "audit_component_shard": args.audit_component_shard}
+            "audit_shard": args.audit_shard, "audit_component_shard": args.audit_component_shard,
+            "dev_groups": getattr(args, "dev_groups", None)}
     _api.write_json(suite.manifest / "task_options.json", opts)
     for st in _api.STAGES:
         tasks = _api.list_tasks(st, cfg, suite, opts)
@@ -170,9 +171,9 @@ def semantic_preflight(args) -> int:
     plan = [("incumbent", "main"), ("incumbent", "v2"), ("proposal", "native"),
             ("phase2", "heads_native"), ("phase2", "correctors_native"), ("phase2", "crossfit"),
             ("phase2", "ft_kl"), ("placement", "native")]
-    plan += [("calibration", f"native__{m.name}") for m in _api.default_library()]
+    plan += [("calibration", f"native__{m.name}") for m in _api.registered_library(cfg)]
     plan += [("calibration", "native__swap_no_row")]
-    plan += [("selection", f"{m.name}__{p}") for m in _api.default_library() for p in ("mixture", "clean", "cache", "noise")]
+    plan += [("selection", f"{m.name}__{p}") for m in _api.registered_library(cfg) for p in ("mixture", "clean", "cache", "noise")]
     plan += [("selection", "ltt_switch")]
     plan += [("audit", "mixture__00000_00012")] + [(("audit", f"{c}__00000_00012")) for c in _api.ALL_COMPONENTS]
     plan += [("development", "budget__00000_00006"), ("node_transfer", "per_node"),
@@ -291,11 +292,14 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--seed", type=int, default=1)
     p.add_argument("--breadth", type=int, default=1)
     p.add_argument("--swap_heads", type=int, default=1)
+    p.add_argument("--dev_groups", nargs="*", default=None, choices=["budget", "callsize", "rowbudget", "robust"],
+                   help="development sweeps of this suite (default: all four)")
     p.add_argument("--dev_shard", type=int, default=128)
     p.add_argument("--audit_shard", type=int, default=128)
     p.add_argument("--audit_component_shard", type=int, default=512)
     p.add_argument("--dataset_kind", default="cached", choices=["cached", "synthetic"])
-    p.add_argument("--dataset_name", default="ogbn-arxiv")
+    p.add_argument("--dataset_name", default="ogbn-arxiv", choices=_api.NATIVE_DATASETS)
+    p.add_argument("--dataset_options", default=None, help="JSON options of the arxiv-cs2019 builder, for example '{\"k\": 7}'")
     p.add_argument("--dataset_root", default="./datasets/ogb_cache")
     p.add_argument("--graph_pt", default=None)
     p.add_argument("--rtt_graph_npz", default="./datasets/graph/rtt_ogbn_arxiv_graph.npz")

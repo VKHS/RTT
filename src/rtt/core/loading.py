@@ -40,10 +40,13 @@ def load_base(suite: _api.Suite, args, cfg: _api.RTTConfig, device, incumbent: s
     return L
 
 
-def build_proposal(suite: _api.Suite, L: Loaded, cfg: _api.RTTConfig, name: str, device):
+def build_proposal(suite: _api.Suite, L: Loaded, cfg: _api.RTTConfig, name: str, device, gated: bool = True):
+    """A frozen proposal. ``gated`` picks the native proposal that phase two trained
+    through the gate, where the suite has one, instead of its raw warm start."""
     if name == "native":
-        obj = suite.load("proposal_native.pt")
-        prop = _api.NativeProposal(cfg.hidden, cfg, seed=cfg.seed)
+        obj = suite.load("proposal_native_gated.pt" if gated and suite.has("proposal_native_gated.pt")
+                         else "proposal_native.pt")
+        prop = _api.make_native_proposal(L.inc, cfg, cfg.seed)
         prop.load_state_dict(obj["state_dict"])
         prop.to(device).eval()
         for p in prop.parameters():
@@ -109,6 +112,8 @@ def load_system(suite: _api.Suite, args, cfg: _api.RTTConfig, device, proposal: 
                 [p for h in extra.values() for p in h.parameters()]:
             m.requires_grad_(False)
     L.system = _api.RTTSystem(L.inc, prop, heads, reg, cfg, device, tr_heads=tr_heads, extra_heads=extra)
+    if proposal == "native" and suite.has("proposal_native_gated.pt"):
+        L.system.raw_proposal = build_proposal(suite, L, cfg, proposal, device, gated=False)
     L.checker = _api.Checker(L.system)
     L.registry = reg
     P2 = 2 * cfg.probes_per_sign
@@ -173,6 +178,11 @@ SWAPS = {
     "swap_global_factors": ("Global factors only (no interval tube)", {"factor_mode": "global"}),
     "swap_late8": ("Late-8 acceptance (l >= T-8 only)", {"open_depths": "late8"}),
 }
+
+
+def registered_swaps(cfg: _api.RTTConfig) -> Dict[str, tuple]:
+    """The one-swap variants that this suite declared."""
+    return {name: swap for name, swap in SWAPS.items() if "all" in cfg.swaps or name in cfg.swaps}
 
 
 def policy_for_member(cfg: _api.RTTConfig, member: _api.MemberSpec, radii: Optional[Dict[int, float]], name: Optional[str] = None,

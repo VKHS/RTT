@@ -1,4 +1,4 @@
-"""Separate loaders for every dataset family used by the RTT manuscript."""
+"""Loaders for every dataset family of the paper, and for the arXiv citation graph of the measured study."""
 from importlib import import_module
 from pathlib import Path
 from .common import DatasetBundle, DatasetError, GraphSample, portable_bundle
@@ -6,7 +6,7 @@ from .common import DatasetBundle, DatasetError, GraphSample, portable_bundle
 
 DATASETS = (
     "ogbn_arxiv", "good_arxiv_degree", "good_arxiv_time", "twitch", "facebook100",
-    "elliptic", "ogbn_products", "imagenet_c", "acs_income", "ogbg_molpcba",
+    "elliptic", "ogbn_products", "imagenet_c", "acs_income", "ogbg_molpcba", "arxiv_cs2019",
 )
 ALIASES = {"arxiv": "ogbn_arxiv", "products": "ogbn_products", "molpcba": "ogbg_molpcba",
            "twitch_explicit": "twitch", "facebook_100": "facebook100", "fb100": "facebook100",

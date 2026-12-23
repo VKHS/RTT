@@ -26,9 +26,10 @@ def rtt():
     return module
 
 
-def test_shared_prefix_and_actual_served_logits_are_enclosed(rtt):
+@pytest.mark.parametrize("reference_dtype", ["float32", "float64"])
+def test_shared_prefix_and_actual_served_logits_are_enclosed(rtt, reference_dtype):
     old_precision = decimal.getcontext().prec
-    result = rtt.high_precision_reevaluation(seed=1, n_cert=8, digits=50)
+    result = rtt.high_precision_reevaluation(seed=1, n_cert=8, digits=50, reference_dtype=reference_dtype)
     assert decimal.getcontext().prec == old_precision
     assert result["comparison_tolerance"] == 0.0
     assert result["passed"], result
@@ -38,9 +39,10 @@ def test_shared_prefix_and_actual_served_logits_are_enclosed(rtt):
     assert result["min_charge_minus_ideal_damage"] >= 0
     assert result["min_damage_bound_minus_served_damage"] >= 0
     assert result["min_row_bound_minus_served_row_damage"] >= 0
-    # This fixed CPU seed reproduces the original incorrect-reference failure.
-    # It remains visible in the report instead of being suppressed by tolerance.
-    assert result["legacy_origin_reference_below_count"] > 0
+    if reference_dtype == "float32":
+        # This fixed CPU seed reproduces the original incorrect-reference failure.
+        # It remains visible in the report instead of being suppressed by tolerance.
+        assert result["legacy_origin_reference_below_count"] > 0
 
 
 @pytest.mark.parametrize("bound,count_key", [

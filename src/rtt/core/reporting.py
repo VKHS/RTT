@@ -146,27 +146,31 @@ def reduce_suite(suite: _api.Suite, cfg: _api.RTTConfig, out_dir: Path) -> dict:
                "modes": s.get("modes")}
         if node and pol in node:
             row["u_node"] = node[pol]["u_node"]
+        expected = min(cfg.swap_calls or cfg.audit_N_mixture, cfg.audit_N_mixture) if pol in _api.SWAPS \
+            else cfg.audit_N_mixture
         if (pol != "rtt_registered" and len(ref) == cfg.audit_N_mixture
-                and s.get("status") == "COMPLETE" and len(rr) == cfg.audit_N_mixture):
+                and s.get("status") == "COMPLETE" and len(rr) == expected):
             diffs = []
             for r in rr:
                 if r.get("status") == "OK" and r["call_id"] in ref:
                     diffs.append(ref[r["call_id"]]["gain"] - r["gain"])
             if diffs:
                 m, lo, hi = _api.paired_t_interval(np.array(diffs))
-                row.update({"delta_to_rtt_milli": _gain_milli(m), "delta_ci_lo_milli": _gain_milli(lo),
+                row.update({"n_paired": len(diffs), "registered_gain_same_calls_milli": _gain_milli(m + float(s["mean_gain"])),
+                            "delta_to_rtt_milli": _gain_milli(m), "delta_ci_lo_milli": _gain_milli(lo),
                             "delta_ci_hi_milli": _gain_milli(hi)})
                 pvals[pol] = _api.one_sided_p_positive(np.array(diffs))
         t2.append(row)
-    secondaries = ["corr_2hop", "corr_per_row", "mixing_allocated", "projection_allocated", "switch_ltt",
+    secondaries = [name for name in ("corr_2hop_rows", "corr_2hop", "corr_per_row") if name != cfg.primary_corrector] + \
+                  ["mixing_allocated", "projection_allocated", "switch_ltt",
                    "tr_matched", "ft_kl", "raw"]
     holm = _api.holm_adjust({k: pvals[k] for k in secondaries if k in pvals})
     for row in t2:
         if row["policy"] in holm:
             row["holm_p"] = holm[row["policy"]]
-        if row["policy"] == "corr_2hop_rows":
-            row["primary_p_one_sided"] = pvals.get("corr_2hop_rows")
-            row["primary_pass"] = bool(pvals.get("corr_2hop_rows", 1.0) <= cfg.delta)
+        if row["policy"] == cfg.primary_corrector:
+            row["primary_p_one_sided"] = pvals.get(cfg.primary_corrector)
+            row["primary_pass"] = bool(pvals.get(cfg.primary_corrector, 1.0) <= cfg.delta)
     _api.write_csv(tdir / "table12_complete_mixture.csv", t2)
     summary["table12"] = t2
     # ---- release ledger and the ten statements ----
@@ -178,8 +182,11 @@ def reduce_suite(suite: _api.Suite, cfg: _api.RTTConfig, out_dir: Path) -> dict:
         ok = [r for r in rtt_mix if r.get("status") == "OK"]
         n = len(ok)
         statements.append({"statement": "mixture event d > zeta", **_api.rate_statement(sum(r["down"] > cfg.zeta for r in ok), n, cfg.delta)})
-        statements.append({"statement": "call-accuracy drop > 0.1 point", **_api.rate_statement(sum(r["acc_change_pp"] < -0.1 for r in ok), n, cfg.delta)})
-        statements.append({"statement": "negative flips on > 1% of the call", **_api.rate_statement(sum(r["neg_flip_frac"] > 0.01 for r in ok), n, cfg.delta)})
+        drop, flips = cfg.release_accuracy_drop, cfg.release_flip_fraction
+        statements.append({"statement": f"call-accuracy drop > {drop:g} point",
+                           **_api.rate_statement(sum(r["acc_change_pp"] < -drop for r in ok), n, cfg.delta)})
+        statements.append({"statement": f"negative flips on > {100 * flips:g}% of the call",
+                           **_api.rate_statement(sum(r["neg_flip_frac"] > flips for r in ok), n, cfg.delta)})
         for comp in _api.ALL_COMPONENTS:
             attempted = pol_recs.get((comp, "rtt_registered"), [])
             rr = [r for r in attempted if r.get("status") == "OK"]
@@ -269,7 +276,7 @@ def reduce_suite(suite: _api.Suite, cfg: _api.RTTConfig, out_dir: Path) -> dict:
             fl = _api.read_json(p)
     for comp in list(_api.ALL_COMPONENTS) + ["mixture"]:
         rr = mixture.get("rtt_registered", []) if comp == "mixture" else pol_recs.get((comp, "rtt_registered"), [])
-        cc = mixture.get("corr_2hop_rows", []) if comp == "mixture" else pol_recs.get((comp, "corr_2hop_rows"), [])
+        cc = mixture.get(cfg.primary_corrector, []) if comp == "mixture" else pol_recs.get((comp, cfg.primary_corrector), [])
         oo = mixture.get("oracle_frontier", []) if comp == "mixture" else pol_recs.get((comp, "oracle_frontier"), [])
         row = {"population": comp,
                "U_RTT_realized_milli": _gain_milli(float(np.mean([r["gain"] for r in rr if r.get("status") == "OK"]))) if rr else None,
@@ -301,7 +308,12 @@ def reduce_suite(suite: _api.Suite, cfg: _api.RTTConfig, out_dir: Path) -> dict:
     for sw, (desc, _) in list(_api.SWAPS.items()) + [("variant_per_depth_radii", ("Per-depth radii", None))]:
         row = next((r for r in t2 if r["policy"] == sw), None)
         t13.append({"swap": sw, "description": desc, "alternative_gain_milli": row["gain_milli"] if row else None,
-                    "alternative_u": row["u"] if row else None, "registered_gain_milli": reg_gain, "registered_u": reg_u,
+                    "alternative_u": row["u"] if row else None,
+                    "registered_gain_milli": row.get("registered_gain_same_calls_milli", reg_gain) if row else reg_gain,
+                    "registered_u": reg_u, "n": row["n"] if row else None,
+                    "delta_registered_minus_swap_milli": row.get("delta_to_rtt_milli") if row else None,
+                    "delta_ci_lo_milli": row.get("delta_ci_lo_milli") if row else None,
+                    "delta_ci_hi_milli": row.get("delta_ci_hi_milli") if row else None,
                     "status": "MEASURED" if row else "NOT_RUN"})
     _api.write_csv(tdir / "table13_swaps.csv", t13)
     summary["table13"] = t13
@@ -394,7 +406,7 @@ def reduce_suite(suite: _api.Suite, cfg: _api.RTTConfig, out_dir: Path) -> dict:
                         "lb": row.get("lb_milli"), "lat": row.get("latency_ratio"), "flops": row.get("flops_ratio")}.get(k)
             comp_rows.append({"table": "2/12", "row": pol, "quantity": k, "manuscript_target": v,
                               "measured": meas, "status": "MEASURED" if meas is not None else ("NOT_RUN" if row is None else "NOT_MEASURED")})
-    prim = next((r for r in t2 if r["policy"] == "corr_2hop_rows"), None)
+    prim = next((r for r in t2 if r["policy"] == cfg.primary_corrector), None)
     comp_rows.append({"table": "abstract", "row": "RTT minus strongest corrector", "quantity": "gain difference (1e-3 nats)",
                       "manuscript_target": PAPER_TARGETS["headline"]["primary_difference"],
                       "measured": prim.get("delta_to_rtt_milli") if prim else None,

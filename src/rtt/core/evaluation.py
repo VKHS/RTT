@@ -93,6 +93,8 @@ class Evaluator:
         t_features = float(ctx.timing.get("prepare_features_s", 0.0))
         t_proposal = float(ctx.timing.get("proposal_prepare_s", 0.0))
         logp_r = logp_from_logits(ctx.inc_logits[q])
+        f32 = ctx.cache.get("float32_logits")
+        reference_gap = float((logp_from_logits(f32[q]) - logp_r).abs().max().item()) if f32 is not None else 0.0
         cf = self.models.get("crossfit")
         t_crossfit = 0.0
         if cf is not None:
@@ -110,7 +112,8 @@ class Evaluator:
                     "index": spec.index, "nq": spec.nq, "policy": pd.name, "kind": pd.kind,
                     "t_incumbent_s": t_inc, "certificate_status": _api.CERTIFICATE_STATUS,
                     "timing_convention": "fresh_call_component_sum_cached_work_recharged",
-                    "graph_build_s": float(ctx.timing.get("build_s", 0.0))}
+                    "graph_build_s": float(ctx.timing.get("build_s", 0.0)),
+                    "reference_float32_max_log_gap": reference_gap}
 
         def raw_update():
             if "raw" not in shared:
@@ -121,7 +124,7 @@ class Evaluator:
 
         def plugin_q():
             if "plugin_q" not in shared:
-                corr = self.models["correctors"]["corr_2hop_rows"]
+                corr = self.models["correctors"][cfg.primary_corrector]
                 # Measure the complete proposal-row feature dependency once,
                 # even if an earlier comparator populated the shared cache.
                 ctx.cache.pop("proposal_rows_feat", None)
@@ -176,7 +179,7 @@ class Evaluator:
                     if f"rtt:{base_name}" not in shared:
                         raise _api.RTTFailure("ORCHESTRATION", f"{pd.name} requires {base_name} evaluated first with keep_for_groups")
                     res, cert, lp_base, m0 = shared[f"rtt:{base_name}"]
-                    corr = self.models["correctors"][pd.params.get("corrector", "corr_2hop_rows")]
+                    corr = self.models["correctors"][pd.params.get("corrector", cfg.primary_corrector)]
                     if corr.use_rows:
                         ctx.cache.pop("proposal_rows_feat", None)
                     _api.cuda_sync()
@@ -205,7 +208,7 @@ class Evaluator:
                     # On fallback that tail was already run by the selector.
                     t_reference_extra = 0.0
                     if corr.use_rows and cert.mode in ("R1", "R2"):
-                        t_reference_extra = max(0.0, t_inc - ctx.cache["prefix_time"][res.start_depth])
+                        t_reference_extra = max(0.0, t_inc - ctx.cache["prefix_time"][max(res.start_depth, res.first_open)])
                     rec["corrector_s"] = t_c
                     rec["composed_reference_dependency_s"] = t_reference_extra
                     rec["latency_s"] = shared.get(f"lat:{base_name}", 0.0) + t_c + t_reference_extra

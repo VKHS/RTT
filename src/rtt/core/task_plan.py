@@ -43,24 +43,24 @@ def list_tasks(stage: str, cfg: _api.RTTConfig, suite: Optional[_api.Suite] = No
     elif stage == "placement":
         T = [{"task": "native"}] + ([{"task": p} for p in _api.EXTERNAL_PROPOSALS] if breadth else [])
     elif stage == "calibration":
-        T = [{"task": f"native__{m.name}"} for m in _api.default_library()]
-        T += [{"task": f"native__{s}"} for s in _api.SWAPS]
+        T = [{"task": f"native__{m.name}"} for m in _api.registered_library(cfg)]
+        T += [{"task": f"native__{s}"} for s in _api.registered_swaps(cfg)]
         if breadth:
             T += [{"task": f"{p}__m4_25zeta"} for p in _api.EXTERNAL_PROPOSALS]
     elif stage == "selection":
-        for m in _api.default_library():
+        for m in _api.registered_library(cfg):
             for pool in ("mixture", "clean", "cache", "noise"):
                 T.append({"task": f"{m.name}__{pool}"})
         T.append({"task": "ltt_switch"})
         for nq in cfg.call_sizes:
             if nq == cfg.nq:
                 continue
-            for m in _api.default_library():
+            for m in _api.registered_library(cfg):
                 if m.selectable:
                     T.append({"task": f"{m.name}__mixture__nq{nq}"})
     elif stage == "development":
         per = max(1, int(opts.get("dev_shard", 128)))
-        for grp in ("budget", "callsize", "rowbudget", "robust"):
+        for grp in opts.get("dev_groups") or ("budget", "callsize", "rowbudget", "robust"):
             n = int(cfg.dev_N if grp != "budget" else max(1, cfg.dev_N // 2))
             for a, b in _shards(n, per):
                 T.append({"task": f"{grp}__{a:05d}_{b:05d}"})

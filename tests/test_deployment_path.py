@@ -28,11 +28,13 @@ def rtt():
 
 @pytest.fixture
 def setup(rtt):
+    """The manuscript's float32 reference; tests/test_reference_arithmetic.py covers float64."""
     torch.manual_seed(213)
     cfg = rtt.RTTConfig(T=5, open_first=1, b_window=2, hidden=2, enc_hidden=4,
                         att_dim=2, head_hidden=8, bank_size=4, spectral_rank=1,
                         spectral_rank_tight=2, probes_per_sign=2, nq=4,
-                        enc_dropout=0.0, head_dropout=0.0, solver_max_newton=60)
+                        enc_dropout=0.0, head_dropout=0.0, solver_max_newton=60,
+                        reference_dtype="float32")
     graph = rtt.synthetic_graph(n=40, num_classes=2, num_features=3, seed=13, avg_degree=3)
     roles = rtt.DataRoles(pools={"fit": np.arange(graph.n)}, notes=[])
     env = rtt.BaseEnv(graph, roles, cfg, torch.device("cpu"), suite_seed=8)
@@ -142,7 +144,7 @@ def test_explicit_late_prefix_is_incremental_and_does_not_build_endpoint(rtt, se
         assert torch.equal(saved, reused)
     with torch.no_grad():
         _, res, cert, _ = rtt.serve(s.system, s.checker, ctx, _policy(rtt, s, opened=[4]))
-    assert res.start_depth == 4 and cert.mode in ("R1", "R2")
+    assert res.start_depth == res.first_open == 4 and cert.mode in ("R1", "R2")
     assert ctx.inc_logits is None and len(ctx.inc_states) == 5
 
 

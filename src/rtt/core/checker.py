@@ -47,7 +47,8 @@ class Checker:
     """Recomputes, independently of the executor, every quantity the release
     predicates depend on.  All arithmetic is float64 with a-priori outward
     inflation; the executed float32 pass enters through its measured residuals
-    and the float32 incumbent continuation through gamma_m forward-error bounds."""
+    and the reference continuation, in float64 or float32, through gamma_m
+    forward-error bounds with the accumulation length of each row."""
 
     def __init__(self, system: _api.RTTSystem, rounding: Optional[_api.Rounding] = None, allowances: bool = True):
         self.sys = system
@@ -95,34 +96,36 @@ class Checker:
         return Fv, Z, PH, actZ
 
     def _step_errors(self, ctx: _api.CallContext, H64, H0_64, PH, Z, actZ, r, j: int):
-        """Per-row bounds: e64 (float64 recomputation of F) and e32 (float32
-        incumbent evaluation of F anywhere in the tube row i)."""
+        """Per-row bounds: e64 (float64 recomputation of F) and e32 (evaluation of F by the
+        reference, in its own arithmetic, anywhere in the tube row i)."""
         if not self.allowances:
             z = torch.zeros(H64.shape[0], dtype=torch.float64, device=H64.device)
             return z, z, torch.zeros_like(Z)
-        m_sp = float(ctx.op.max_row_nnz)
+        # accumulation length of a row: its stored neighbours, the d products with W, two roundings of P
+        m_row = ctx.op.deg.to(torch.float64).unsqueeze(1) + self.d + 2
+        eps_ref = _api.EPS64 if self.cfg.reference_dtype == "float64" else _api.EPS32
         absH = H64.abs()
         PabsH = ctx.op.mm(absH)
         PabsH_r = PabsH + ctx.op.mm(r).unsqueeze(1)          # |X| <= |H| + r on the tube
         # float64 recomputation
-        g64 = _api.gamma_m(m_sp + self.d + 2, _api.EPS64)
+        g64 = _api.gamma_rows(m_row, _api.EPS64)
         EZ = g64 * (PabsH @ self.absW64)
         e_act64 = EZ + 4.0 * _api.EPS64 * actZ.abs()
         e64 = (1.0 - self.alpha) * self.tau * e_act64 + 4.0 * _api.EPS64 * (
             self.alpha * H0_64.abs() + (1.0 - self.alpha) * (1.0 - self.tau) * absH
             + (1.0 - self.alpha) * self.tau * actZ.abs())
-        # float32 incumbent evaluation anywhere in the tube row
-        g32 = _api.gamma_m(m_sp + self.d + 2, _api.EPS32)
+        # evaluation of the reference (float32 or float64) anywhere in the tube row
+        g32 = _api.gamma_rows(m_row, eps_ref)
         EZ32 = g32 * (PabsH_r @ self.absW64)
         # pre-activations anywhere in the tube row move by (P r)_i ||W_{:,u}|| (Lemma 1), plus the
         # float64/float32 evaluation errors; tanh is 1-Lipschitz and bounded by 1
         Zshift = ctx.op.mm(r).unsqueeze(1) * self.Wcol64.unsqueeze(0) + EZ + EZ32
         act_mag = torch.clamp(actZ.abs() + Zshift, max=1.0) if self.inc.activation == "tanh" else actZ.abs() + Zshift
-        e_act32 = EZ32 + self.cfg.f32_tanh_ulps * _api.EPS32 * act_mag + 1e-45
+        e_act32 = EZ32 + self.cfg.f32_tanh_ulps * eps_ref * act_mag + 1e-45
         Xmag = absH + r.unsqueeze(1)
         # float32 combination alpha*H0 + (1-alpha)[(1-tau) X + tau act]: the Python constants are
         # rounded to float32 (<= 0.5 ulp each) before up to four roundings: gamma_6 covers both
-        g6 = _api.gamma_m(6, _api.EPS32)
+        g6 = _api.gamma_m(6, eps_ref)
         e32 = (1.0 - self.alpha) * self.tau * e_act32 + g6 * (
             self.alpha * H0_64.abs() + (1.0 - self.alpha) * (1.0 - self.tau) * Xmag
             + (1.0 - self.alpha) * self.tau * act_mag)
@@ -173,7 +176,7 @@ class Checker:
             e64n, e32n, EZ = self._step_errors(ctx, H64, H0_64, PH, Z, actZ, r, j)
             rho = ctx.op.mm(r)
             L, mu, _ = _api.interval_factors(Z, rho, split, self.inc.activation, torch.float64, margin_Z=EZ,
-                                        rounding=rnd, global_only=global_only)
+                                        rounding=rnd, global_only=global_only, spectral=cfg.spectral_bound)
             Ls[j] = L
             mus[j] = mu
             vn = rnd.up(torch.linalg.norm(veff, dim=1) + e64n)
@@ -380,7 +383,7 @@ def serve(system: _api.RTTSystem, checker: Optional[Checker], ctx: _api.CallCont
     res = system.run(ctx, spec, hook=hook, adversary=adversary)
     q = ctx.q_idx
     prefix = ctx.cache["prefix_time"]
-    t_prefix = prefix[res.start_depth]
+    t_prefix = prefix[max(res.start_depth, res.first_open)]
     proposal_prepare = float(ctx.timing.get("proposal_prepare_s", 0.0))
     prepare_features = float(ctx.timing.get("prepare_features_s", 0.0))
     timing = {"prefix_s": t_prefix, "exec_s": res.time_s,
@@ -406,17 +409,24 @@ def serve(system: _api.RTTSystem, checker: Optional[Checker], ctx: _api.CallCont
         _api.cuda_sync()
         tf = time.perf_counter()
         with torch.no_grad():
-            H = ctx.inc_states[l0] if l0 < len(ctx.inc_states) else res.states[l0]
-            W = system.inc.weight()
-            for j in range(l0, system.T):
-                H = system.inc.transition(H, ctx.H0, ctx.op, W, ctx, j)
-            served = system.inc.logits(H)[q]
+            if system.cfg.reference_dtype == "float64" or l0 < len(ctx.inc_states):
+                served = system.reference_logits(ctx, l0)[q]
+            else:
+                # the cached float32 prefix ends before l0, and no earlier state was changed
+                H = res.states[l0]
+                W = system.inc.weight()
+                for j in range(l0, system.T):
+                    H = system.inc.transition(H, ctx.H0, ctx.op, W, ctx, j)
+                served = system.inc.logits(H)[q]
         _api.cuda_sync()
         timing["fallback_s"] = time.perf_counter() - tf
     elif cert.mode == "NO_STEP":
-        # no displacement was executed: serve the incumbent's own float32 output
-        timing["fallback_s"] = 0.0
-        served = res.logits_T[q]
+        # no displacement was executed: serve the reference itself
+        _api.cuda_sync()
+        tf = time.perf_counter()
+        served = res.logits_T[q] if system.cfg.reference_dtype == "float32" else system.reference_logits(ctx)[q]
+        _api.cuda_sync()
+        timing["fallback_s"] = time.perf_counter() - tf
     else:
         timing["fallback_s"] = 0.0
         served = res.logits_T[q]

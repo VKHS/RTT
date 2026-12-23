@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Environments
+.venv/
+venv/
+env/
+
+# Data, runs and checkpoints stay outside the repository
+data/
+datasets/
+!src/rtt/datasets/
+outputs/
+runs/
+logs/
+rtt_preflight/
+*.pt
+*.pth
+*.ckpt
+
+# Editors and systems
+.DS_Store
+.idea/
+.vscode/

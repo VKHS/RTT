@@ -57,6 +57,69 @@ def pick_device(require_cuda: bool = False, force_cpu: bool = False):
     return torch.device("cpu")
 
 
+def edge_dot(op: "GraphOp", q, k, piece: int = 8192):
+    """<q[row_e], k[col_e]> for every stored entry e, in cache-sized pieces on a CPU."""
+    if q.device.type != "cpu":
+        return (q[op.rows] * k[op.cols]).sum(1)
+    out = torch.empty(op.nnz, dtype=q.dtype)
+    for s0 in range(0, op.nnz, piece):
+        s1 = s0 + piece
+        out[s0:s1] = (q[op.rows[s0:s1]] * k[op.cols[s0:s1]]).sum(1)
+    return out
+
+
+# The stock backward pass of torch.sparse.mm forms a dense n x n product to get the
+# gradient of the sparse values (107 GB in float32 at the size of ogbn-arxiv). The
+# three functions below keep every gradient on the edges.
+if TORCH_AVAILABLE:
+    class _Transport(torch.autograd.Function):
+        """P X or P^T X for the fixed transport of one call."""
+
+        @staticmethod
+        def forward(ctx, X, op, transpose):
+            ctx.op, ctx.transpose = op, transpose
+            return op._product(X, transpose)
+
+        @staticmethod
+        @torch.autograd.function.once_differentiable
+        def backward(ctx, G):
+            return ctx.op._product(G, not ctx.transpose), None, None
+
+    class _EdgeWeighted(torch.autograd.Function):
+        """S X, where S has the sparsity of P and one learned value per entry."""
+
+        @staticmethod
+        def forward(ctx, values, X, op):
+            ctx.save_for_backward(values, X)
+            ctx.op = op
+            return torch.sparse.mm(op.with_values(values), X)
+
+        @staticmethod
+        @torch.autograd.function.once_differentiable
+        def backward(ctx, G):
+            values, X = ctx.saved_tensors
+            grad_values = edge_dot(ctx.op, G, X) if ctx.needs_input_grad[0] else None
+            grad_X = torch.sparse.mm(ctx.op.with_values(values, transpose=True), G) if ctx.needs_input_grad[1] else None
+            return grad_values, grad_X, None
+
+    class _EdgeDot(torch.autograd.Function):
+        """<q[row_e], k[col_e]> per entry; both gradients are sparse products."""
+
+        @staticmethod
+        def forward(ctx, q, k, op):
+            ctx.save_for_backward(q, k)
+            ctx.op = op
+            return edge_dot(op, q, k)
+
+        @staticmethod
+        @torch.autograd.function.once_differentiable
+        def backward(ctx, g):
+            q, k = ctx.saved_tensors
+            grad_q = torch.sparse.mm(ctx.op.with_values(g), k) if ctx.needs_input_grad[0] else None
+            grad_k = torch.sparse.mm(ctx.op.with_values(g, transpose=True), q) if ctx.needs_input_grad[1] else None
+            return grad_q, grad_k, None
+
+
 class GraphOp:
     """Row-stochastic transport P = D^{-1}(A + I) of one call in CSR form.
     Rows/cols given as directed edges (both directions), without self loops."""
@@ -94,6 +157,7 @@ class GraphOp:
         self.indptr_t = indptr_t
         self.cols_t = ct
         self.vals64_t = vt
+        self.order_t = order_t                           # entry of P behind each entry of P^T
         self.PT32 = torch.sparse_csr_tensor(indptr_t, ct, vt.to(torch.float32), size=(self.n, self.n))
         self._P64 = None
         self._PT64 = None
@@ -113,7 +177,13 @@ class GraphOp:
             self._PT64 = torch.sparse_csr_tensor(self.indptr_t, self.cols_t, self.vals64_t, size=(self.n, self.n))
         return self._PT64
 
-    def _op(self, X, transpose: bool):
+    def with_values(self, values, transpose: bool = False):
+        """Matrix with the sparsity of P (or P^T) and the given value per entry of P."""
+        if transpose:
+            return torch.sparse_csr_tensor(self.indptr_t, self.cols_t, values[self.order_t], size=(self.n, self.n))
+        return torch.sparse_csr_tensor(self.indptr, self.cols, values, size=(self.n, self.n))
+
+    def _product(self, X, transpose: bool):
         if X.dtype == torch.float64:
             M = self.PT64 if transpose else self.P64
         else:
@@ -123,10 +193,10 @@ class GraphOp:
         return torch.sparse.mm(M, X)
 
     def mm(self, X):
-        return self._op(X, False)
+        return _Transport.apply(X, self, False) if X.requires_grad else self._product(X, False)
 
     def tmm(self, X):
-        return self._op(X, True)
+        return _Transport.apply(X, self, True) if X.requires_grad else self._product(X, True)
 
     def neighbor_mask(self, m):
         """Boolean dilation: rows with a nonzero P entry to a row in m (incl. self)."""
@@ -135,9 +205,52 @@ class GraphOp:
     def edge_values_mm(self, values, X):
         """(P ⊙ E) X with per-edge values (autograd through values and X).
         values align with (self.rows, self.cols)."""
-        idx = torch.stack([self.rows, self.cols], 0)
-        S = torch.sparse_coo_tensor(idx, values, (self.n, self.n))
-        return torch.sparse.mm(S, X)
+        return _EdgeWeighted.apply(values, X, self)
+
+    def edge_dot(self, q, k):
+        """<q[row_e], k[col_e]> per stored entry (autograd through q and k)."""
+        return _EdgeDot.apply(q, k, self)
+
+
+class ReachBlocks:
+    """Rows that can still influence the scored rows, by transitions remaining.
+
+    ``rows[h]`` holds the rows within ``h`` hops of a scored row (``rows[0]`` is
+    the scored set, in call order). ``block(h)`` is the part of P that maps
+    ``rows[h + 1]`` to ``rows[h]``. Every other row is irrelevant to a tangent
+    that is read only at the scored rows.
+    """
+
+    def __init__(self, op: GraphOp, scored):
+        self.op = op
+        self.rows = [scored]
+        self._blocks: List[Any] = []
+
+    def _extend(self) -> None:
+        op, targets = self.op, self.rows[-1]
+        start, count = op.indptr[targets], op.deg[targets]
+        offset = torch.cumsum(count, 0) - count
+        entry = torch.repeat_interleave(start - offset, count) + torch.arange(int(count.sum().item()), device=op.device)
+        cols = op.cols[entry]
+        sources = torch.unique(cols)
+        position = torch.full((op.n,), -1, dtype=torch.long, device=op.device)
+        position[sources] = torch.arange(sources.shape[0], device=op.device)
+        indptr = torch.zeros(targets.shape[0] + 1, dtype=torch.long, device=op.device)
+        indptr[1:] = torch.cumsum(count, 0)
+        block = torch.sparse_csr_tensor(indptr, position[cols], op.vals64[entry].to(torch.float32),
+                                        size=(targets.shape[0], sources.shape[0]))
+        self._blocks.append((block, position[targets]))
+        self.rows.append(sources)
+
+    def reach(self, hops: int):
+        while len(self.rows) <= hops:
+            self._extend()
+        return self.rows[hops]
+
+    def block(self, hops: int):
+        """(P restricted to rows[hops] x rows[hops + 1], positions of rows[hops] in rows[hops + 1])."""
+        self.reach(hops + 1)
+        return self._blocks[hops]
 
 
 def directed_from_undirected(u: np.ndarray, v: np.ndarray, keep: Optional[np.ndarray] = None):

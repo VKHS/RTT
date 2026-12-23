@@ -161,21 +161,19 @@ def build_block_gauge(G_rows, lam_rows, a_t_k: np.ndarray, n_angles: int):
         th = np.linspace(0.0, 2.0 * np.pi, int(n_angles), endpoint=False)
         Y = np.stack([np.cos(th), np.sin(th)], 1)            # [G, 2]
         Yt = torch.from_numpy(Y).to(G_rows)
-        quad = torch.einsum("ga,iab,gb->ig", Yt, Gam, Yt)
+        forms = torch.stack([Yt[:, 0] ** 2, Yt[:, 0] * Yt[:, 1], Yt[:, 1] ** 2], 0)
+        quad = torch.stack([Gam[:, 0, 0], Gam[:, 0, 1] + Gam[:, 1, 0], Gam[:, 1, 1]], 1) @ forms
         f = (lam_rows.view(-1, 1) * torch.sqrt(torch.clamp(quad, min=0.0))).sum(0).cpu().numpy()
         if not np.all(f > 0) or not np.all(np.isfinite(f)):
             return None
-        Zv = Y / f[:, None]
-        facets = []
-        for j in range(len(th)):
-            z1 = Zv[j]
-            z2 = Zv[(j + 1) % len(th)]
-            Mz = np.stack([z1, z2], 0)
-            det = np.linalg.det(Mz)
-            if abs(det) < 1e-300:
-                return None
-            facets.append(np.linalg.solve(Mz, np.ones(2)))
-        Af = np.stack(facets, 0) @ Tk                          # [G, M]
+        # Facet j is the line through the vertices Zv[j] and Zv[j+1]: solve [z1; z2] a = (1, 1).
+        z1 = Y / f[:, None]
+        z2 = np.roll(z1, -1, axis=0)
+        det = z1[:, 0] * z2[:, 1] - z1[:, 1] * z2[:, 0]
+        if np.any(np.abs(det) < 1e-300):
+            return None
+        facets = np.stack([z2[:, 1] - z1[:, 1], z1[:, 0] - z2[:, 0]], 1) / det[:, None]
+        Af = facets @ Tk                                       # [G, M]
     else:
         fp = float((lam_rows * torch.sqrt(torch.clamp(Gam[:, 0, 0], min=0.0))).sum().item())
         if not fp > 0:

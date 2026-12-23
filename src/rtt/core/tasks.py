@@ -98,7 +98,7 @@ def task_proposal(suite, args, cfg, device, task, run_dir) -> dict:
     L = _api.load_base(suite, args, cfg, device)
     seed = _api.stable_seed("proposal", task, cfg.seed) % (2 ** 31)
     if task == "native":
-        prop = _api.NativeProposal(cfg.hidden, cfg, seed=cfg.seed).to(device)
+        prop = _api.make_native_proposal(L.inc, cfg, cfg.seed).to(device)
         reg = {"gamma": L.inc.gamma_delta(), "open_depths": cfg.open_depths(),
                "probes": _api.make_probes(cfg.hidden, cfg.probes_per_sign, cfg.seed)}
         system = _api.RTTSystem(L.inc, prop, None, reg, cfg, device)
@@ -143,12 +143,14 @@ def task_phase2(suite, args, cfg, device, task, run_dir) -> dict:
     if task.startswith("correctors_"):
         prop = task.split("_", 1)[1]
         L = _api.load_system(suite, args, cfg, device, prop, need_heads=False, registry_stage="phase2")
-        models, info = _api.train_correctors(L.system, L.env, cfg, cfg.head_episodes, seed)
+        models, info = _api.train_correctors(L.system, L.env, cfg, cfg.corrector_episodes or cfg.head_episodes, seed)
         man = suite.publish(f"correctors_{prop}.pt", {k: {kk: vv.cpu() for kk, vv in m.state_dict().items()}
                                                       for k, m in models.items()})
         return {"correctors": info, "artifact": man}
     if task.startswith("heads_mean_") or task.startswith("heads_probe_"):
         variant, prop = task.split("_")[1], task.split("_", 2)[2]
+        if prop == "native" and cfg.joint_episodes and not suite.has("proposal_native_gated.pt"):
+            raise _api.RTTFailure("ARTIFACT_MISSING", f"{task} needs the proposal that heads_native trains; run it first")
         L = _api.load_system(suite, args, cfg, device, prop, need_heads=False, registry_stage="phase2")
         thr = _api.compute_role_thresholds(L.system, L.env, cfg)
         L.system.role_thr = thr
@@ -167,7 +169,16 @@ def task_phase2(suite, args, cfg, device, task, run_dir) -> dict:
         L.system.role_thr = thr
         L.system.reg["role_thresholds"] = thr
         L.system.heads = _fresh_heads(L, cfg, device)
-        info = _api.train_heads(L.system, L.env, cfg, cfg.head_episodes, seed)
+        joint, weight = 0, 0.0
+        if prop == "native" and cfg.joint_episodes:
+            # start from the warm start, also when an earlier attempt was interrupted
+            L.system.proposal = _api.build_proposal(suite, L, cfg, prop, device, gated=False)
+            L.system.raw_proposal = _api.build_proposal(suite, L, cfg, prop, device, gated=False)
+            joint, weight = cfg.joint_episodes, float(suite.load("proposal_native.pt")["train"]["price_weight"])
+        info = _api.train_heads(L.system, L.env, cfg, cfg.head_episodes, seed, joint_steps=joint, price_weight=weight)
+        if joint:
+            suite.publish("proposal_native_gated.pt",
+                          {"state_dict": {k: v.cpu() for k, v in L.system.proposal.state_dict().items()}, "train": info})
         n_open = len(cfg.open_depths())
         Fin = _api.feature_dim(L.inc.num_classes, n_open, cfg.probes_per_sign)
         L.system.tr_heads = {"tr_matched": _api.TrustRuleHead(Fin, cfg.K_roles, n_open, cfg).to(device),
@@ -261,11 +272,12 @@ def _quick_stats(records: List[dict], cfg: _api.RTTConfig) -> dict:
     return out
 
 
-def primary_policies(suite: _api.Suite, L: _api.Loaded, cfg: _api.RTTConfig, full: bool) -> List[_api.PolicyDef]:
+def primary_policies(suite: _api.Suite, L: _api.Loaded, cfg: _api.RTTConfig, full: bool,
+                     swaps: bool = True) -> List[_api.PolicyDef]:
     reg_spec, sel_status = registered_policy(suite, cfg)
     pols = [_api.PolicyDef("rtt_registered", "rtt", reg_spec, {"keep_for_groups": True, "selection_status": sel_status}),
-            _api.PolicyDef("corr_2hop_rows", "corrector", None, {"corrector": "corr_2hop_rows", "H_plus": reg_spec.H_plus,
-                                                             "H_row": cfg.H_row, "keep_for_groups": True})]
+            _api.PolicyDef(cfg.primary_corrector, "corrector", None, {"corrector": cfg.primary_corrector, "H_plus": reg_spec.H_plus,
+                                                                 "H_row": cfg.H_row, "keep_for_groups": True})]
     if not full:
         pols += [_api.PolicyDef("tr_matched", "tr", dataclasses.replace(reg_spec, name="tr_matched", kind="tr", tr_key="tr_matched")),
                  _api.PolicyDef("raw", "raw", None, {}),
@@ -276,7 +288,9 @@ def primary_policies(suite: _api.Suite, L: _api.Loaded, cfg: _api.RTTConfig, ful
     if tol_radii is not None:
         pols.append(_api.PolicyDef("rtt_tolerance_point", "rtt",
                               _api.policy_for_member(cfg, _api.member_by_name("m1_tolerance_point"), tol_radii, name="rtt_tolerance_point")))
-    for name, hops, rows in _api.CORRECTOR_SPECS[1:]:
+    for name, hops, rows in _api.CORRECTOR_SPECS:
+        if name == cfg.primary_corrector:
+            continue
         pols.append(_api.PolicyDef(name, "corrector", None, {"corrector": name, "H_plus": reg_spec.H_plus, "H_row": cfg.H_row}))
     pols += [_api.PolicyDef("mixing_allocated", "mixing", None, {"allocation": "allocated", "H_plus": reg_spec.H_plus}),
              _api.PolicyDef("mixing_uniform", "mixing", None, {"allocation": "uniform", "H_plus": reg_spec.H_plus}),
@@ -296,7 +310,7 @@ def primary_policies(suite: _api.Suite, L: _api.Loaded, cfg: _api.RTTConfig, ful
     if r6 is not None:
         pols.append(_api.PolicyDef("variant_per_depth_radii", "rtt",
                               _api.policy_for_member(cfg, _api.member_by_name("m6_per_depth_25zeta"), r6, name="variant_per_depth_radii")))
-    for sw, (desc, ov) in _api.SWAPS.items():
+    for sw, (desc, ov) in (_api.registered_swaps(cfg) if swaps else {}).items():
         rr = _api.load_radii(suite, f"native__{sw}")
         if rr is None:
             continue
@@ -316,7 +330,7 @@ def primary_policies(suite: _api.Suite, L: _api.Loaded, cfg: _api.RTTConfig, ful
 def task_selection(suite, args, cfg, device, task, run_dir) -> dict:
     L = _api.load_system(suite, args, cfg, device, "native", need_heads=True, need_models=("correctors",))
     if task == "ltt_switch":
-        corr = L.models["correctors"]["corr_2hop_rows"]
+        corr = L.models["correctors"][cfg.primary_corrector]
         grid = [float("inf")] + list(np.geomspace(0.5, 1e-5, 40)) + [0.0]
         rows = []
         for i in range(cfg.selection_pool_calls):
@@ -359,7 +373,7 @@ def task_development(suite, args, cfg, device, task, run_dir) -> dict:
     grp, a, b = _range_from(task)
     L = _api.load_system(suite, args, cfg, device, "native", need_heads=True, need_models=("correctors",))
     reg_spec, _ = registered_policy(suite, cfg)
-    lib = _api.default_library()
+    lib = _api.registered_library(cfg)
     pols: List[_api.PolicyDef] = []
     specs = _gen_calls(L.env, "dev", "dev19", "mixture", a, b)
     if grp == "budget":
@@ -374,7 +388,7 @@ def task_development(suite, args, cfg, device, task, run_dir) -> dict:
             sp = _api.policy_for_member(cfg, m, radii, name=f"rtt_H{mult:g}z")
             sp.H_plus = Hp
             pols.append(_api.PolicyDef(sp.name, "rtt", sp, {"budget_mult": mult, "radii_member": m.name}))
-            pols.append(_api.PolicyDef(f"corr_H{mult:g}z", "corrector", None, {"corrector": "corr_2hop_rows", "H_plus": Hp, "H_row": cfg.H_row}))
+            pols.append(_api.PolicyDef(f"corr_H{mult:g}z", "corrector", None, {"corrector": cfg.primary_corrector, "H_plus": Hp, "H_row": cfg.H_row}))
             pols.append(_api.PolicyDef(f"mix_H{mult:g}z", "mixing", None, {"allocation": "allocated", "H_plus": Hp}))
             pols.append(_api.PolicyDef(f"proj_H{mult:g}z", "projection", None, {"allocation": "allocated", "H_plus": Hp}))
             pols.append(_api.PolicyDef(f"tr_H{mult:g}z", "tr", dataclasses.replace(sp, name=f"tr_H{mult:g}z", kind="tr")))
@@ -386,7 +400,7 @@ def task_development(suite, args, cfg, device, task, run_dir) -> dict:
         for nq in cfg.call_sizes:
             sp_calls = _gen_calls(L.env, f"dev:nq{nq}", "dev19", "mixture", a, b, nq)
             pl = [_api.PolicyDef(f"rtt_registered_nq{nq}", "rtt", dataclasses.replace(reg_spec, name=f"rtt_registered_nq{nq}")),
-                  _api.PolicyDef(f"corr_nq{nq}", "corrector", None, {"corrector": "corr_2hop_rows", "H_plus": reg_spec.H_plus, "H_row": cfg.H_row})]
+                  _api.PolicyDef(f"corr_nq{nq}", "corrector", None, {"corrector": cfg.primary_corrector, "H_plus": reg_spec.H_plus, "H_row": cfg.H_row})]
             rname = (sel.get("reselected_by_call_size") or {}).get(str(nq))
             if rname:
                 rr = _api.load_radii(suite, f"native__{rname}")
@@ -402,7 +416,7 @@ def task_development(suite, args, cfg, device, task, run_dir) -> dict:
             tag = "inf" if not math.isfinite(hr) else f"{hr:g}"
             pols.append(_api.PolicyDef(f"rtt_Hrow{tag}", "rtt", dataclasses.replace(reg_spec, name=f"rtt_Hrow{tag}", H_row=hr),
                                   {"H_row": hr}))
-            pols.append(_api.PolicyDef(f"corr_Hrow{tag}", "corrector", None, {"corrector": "corr_2hop_rows",
+            pols.append(_api.PolicyDef(f"corr_Hrow{tag}", "corrector", None, {"corrector": cfg.primary_corrector,
                                                                           "H_plus": reg_spec.H_plus, "H_row": hr}))
         recs = _evaluate_specs(L, cfg, specs, pols, run_dir)
     elif grp == "robust":
@@ -428,8 +442,17 @@ def task_audit(suite, args, cfg, device, task, run_dir) -> dict:
     L = _api.load_system(suite, args, cfg, device, "native", need_heads=True, need_models=("correctors", "crossfit", "ft"))
     full = comp == "mixture"
     pols = primary_policies(suite, L, cfg, full)
+    extras = ("groups",) if full else ()
     specs = _gen_calls(L.env, "audit", "final19", comp, a, b)
-    recs = _evaluate_specs(L, cfg, specs, pols, run_dir, extras=("groups",) if full else ())
+    # the swaps are audited on the first swap_calls mixture calls, the same calls for every swap
+    cut = min(max(cfg.swap_calls - a, 0), b - a) if full and cfg.swap_calls else b - a
+    if cut == b - a:
+        recs = _evaluate_specs(L, cfg, specs, pols, run_dir, extras=extras)
+    else:
+        rest = primary_policies(suite, L, cfg, full, swaps=False)
+        recs = _evaluate_specs(L, cfg, specs[:cut], pols, run_dir, extras=extras) if cut else []
+        recs += _evaluate_specs(L, cfg, specs[cut:], rest, run_dir, extras=extras)
+        _api.write_records(run_dir / "records.jsonl.gz", recs)
     return {"component": comp, "calls": b - a, "quick": _quick_stats(recs, cfg), "policies": [p.name for p in pols]}
 
 
@@ -442,7 +465,7 @@ def task_breadth(suite, args, cfg, device, task, run_dir) -> dict:
     sp = _api.policy_for_member(cfg, _api.member_by_name("m4_25zeta"), radii, name=f"rtt_{prop}")
     pols = [_api.PolicyDef(f"raw_{prop}", "raw", None, {}),
             _api.PolicyDef(f"tr_{prop}", "tr", dataclasses.replace(sp, name=f"tr_{prop}", kind="tr")),
-            _api.PolicyDef(f"corr_{prop}", "corrector", None, {"corrector": "corr_2hop_rows", "H_plus": sp.H_plus, "H_row": cfg.H_row}),
+            _api.PolicyDef(f"corr_{prop}", "corrector", None, {"corrector": cfg.primary_corrector, "H_plus": sp.H_plus, "H_row": cfg.H_row}),
             _api.PolicyDef(f"rtt_{prop}", "rtt", sp)]
     specs = _gen_calls(L.env, "breadth", "final19", "mixture", a, b)
     recs = _evaluate_specs(L, cfg, specs, pols, run_dir)
@@ -459,7 +482,7 @@ def task_node_transfer(suite, args, cfg, device, task, run_dir) -> dict:
         chunks = [reserved[i:i + nq_node] for i in range(0, nN, nq_node)]
         rng = np.random.default_rng(_api.stable_seed("per_node_inspect", cfg.seed))
         predictions = {name: np.zeros(nN, dtype=np.int64)
-                       for name in ("incumbent", "rtt_registered", "corr_2hop_rows")}
+                       for name in ("incumbent", "rtt_registered", cfg.primary_corrector)}
         pos = {int(v): i for i, v in enumerate(reserved)}
         for ci, ch in enumerate(chunks):
             sp = L.env.generator.make("per_node", "reserved19", "mixture", ci, len(ch))
@@ -471,10 +494,10 @@ def task_node_transfer(suite, args, cfg, device, task, run_dir) -> dict:
             lr = _api.logp_from_logits(ctx.inc_logits[q])
             served, res, cert, _ = _api.serve(L.system, L.checker, ctx, reg_spec)
             ls = _api.logp_from_logits(served)
-            ps, h, _ = _api.corrector_serve(L.system, L.models["correctors"]["corr_2hop_rows"], ctx, reg_spec.H_plus, cfg.H_row)
+            ps, h, _ = _api.corrector_serve(L.system, L.models["correctors"][cfg.primary_corrector], ctx, reg_spec.H_plus, cfg.H_row)
             lc = _api.logp_from_probs(ps)
             positions = np.asarray([pos[int(node)] for node in sp.query], dtype=np.int64)
-            for name, lp in (("incumbent", lr), ("rtt_registered", ls), ("corr_2hop_rows", lc)):
+            for name, lp in (("incumbent", lr), ("rtt_registered", ls), (cfg.primary_corrector, lc)):
                 predictions[name][positions] = lp.argmax(1).cpu().numpy()
         # Commit the population's predictions before inspecting a random label
         # sample; no full-population correctness/flip diagnostic is computed.
@@ -489,7 +512,7 @@ def task_node_transfer(suite, args, cfg, device, task, run_dir) -> dict:
                "selection_status": sel_status, "certificate_status": _api.CERTIFICATE_STATUS,
                "prediction_sha256": _api.sha256_file(pred_path),
                "inspected_node_ids": reserved[insp].tolist(), "uninspected_labels_accessed": False}
-        for name in ("rtt_registered", "corr_2hop_rows"):
+        for name in ("rtt_registered", cfg.primary_corrector):
             k = int((correct_ref & (predictions[name][insp] != inspected_labels)).sum())
             bound, Fh = _api.hypergeom_node_bound(nN, n_cal, k, cfg.delta)
             out[name] = {"inspected_flips": k, "u_node": bound, "F_hat": Fh}
@@ -497,7 +520,7 @@ def task_node_transfer(suite, args, cfg, device, task, run_dir) -> dict:
         return out
     _, a, b = _range_from(task)
     pols = [_api.PolicyDef("rtt_registered", "rtt", reg_spec),
-            _api.PolicyDef("corr_2hop_rows", "corrector", None, {"corrector": "corr_2hop_rows", "H_plus": reg_spec.H_plus, "H_row": cfg.H_row}),
+            _api.PolicyDef(cfg.primary_corrector, "corrector", None, {"corrector": cfg.primary_corrector, "H_plus": reg_spec.H_plus, "H_row": cfg.H_row}),
             _api.PolicyDef("tr_matched", "tr", dataclasses.replace(reg_spec, name="tr_matched", kind="tr"))]
     if "ft_kl" in L.models.get("ft", {}):
         pols.append(_api.PolicyDef("ft_kl", "ft", None, {"variant": "ft_kl"}))
@@ -509,7 +532,8 @@ def task_node_transfer(suite, args, cfg, device, task, run_dir) -> dict:
 def task_diagnostics(suite, args, cfg, device, task, run_dir) -> dict:
     need = ("correctors", "crossfit") if task in ("frontier_levels",) else ("correctors",)
     if task == "checker_hp":
-        out = _api.high_precision_reevaluation(seed=cfg.seed, n_cert=8 if cfg.scale_name == "preflight" else 20)
+        out = _api.high_precision_reevaluation(seed=cfg.seed, n_cert=cfg.checker_hp_certificates,
+                                               reference_dtype=cfg.reference_dtype)
         _api.write_json(run_dir / "checker_hp.json", out)
         return out
     L = _api.load_system(suite, args, cfg, device, "native", need_heads=True, need_models=need)
@@ -544,7 +568,7 @@ def frontier_levels_task(L: _api.Loaded, cfg: _api.RTTConfig, reg_spec: _api.Pol
     from ..frontier import continuous_floor_frontier
     rows = []
     post_spec = dataclasses.replace(reg_spec, name="posterior_slope_gate", kind="posterior_gate")
-    corr = L.models["correctors"]["corr_2hop_rows"]
+    corr = L.models["correctors"][cfg.primary_corrector]
     n_calls = cfg.diag_exact_depth_calls
     for comp in list(_api.ALL_COMPONENTS) + ["mixture"]:
         for i in range(n_calls):
@@ -649,7 +673,8 @@ def planted_partition_task(suite, args, cfg, device, gamma: float, run_dir: Path
     L.system.heads = _fresh_heads(L, cfg, device)
     L.system.A32 = L.inc.A_eff(torch.float32)
     L.system.A64 = L.inc.A_eff(torch.float64)
-    steps = max(8, cfg.head_episodes // 8)
+    L.system.gamma = L.system.reg["gamma"] = L.inc.gamma_delta()       # the refitted temperature rescales the head
+    steps = cfg.planted_head_episodes or max(8, cfg.head_episodes // 8)
     _api.train_heads(L.system, env, cfg, steps, _api.stable_seed("planted", gamma) % (2 ** 31))
     L.checker = _api.Checker(L.system)
     member = _api.member_by_name("m4_25zeta")

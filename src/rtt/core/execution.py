@@ -84,7 +84,8 @@ class ExecResult:
     logits_T: Any
     B_left: float
     time_s: float
-    start_depth: int
+    start_depth: int                    # where the certificate begins
+    first_open: int = 0                 # the policy's first open depth
     diag: Dict[str, Any] = field(default_factory=dict)
 
 
@@ -95,6 +96,7 @@ class RTTSystem:
                  cfg: _api.RTTConfig, device, tr_heads: Optional[dict] = None, extra_heads: Optional[dict] = None):
         self.inc = inc
         self.proposal = proposal
+        self.raw_proposal = None        # the ungated update, when phase two went on to train the proposal in the gate
         self.heads = heads
         self.tr_heads = tr_heads or {}
         self.extra_heads = extra_heads or {}
@@ -127,6 +129,40 @@ class RTTSystem:
             caps = np.full((self.T, self.cfg.K_roles), self.cfg.cap_init, dtype=np.float64)
             caps[: self.cfg.open_first] = 0.0
         return np.asarray(caps, dtype=np.float64)
+
+    # ------------------------------------------------------------------
+    def reference_depth(self) -> int:
+        """Depth of the last state that every executed pass shares with the reference."""
+        return min(self.open_all) if self.open_all else self.T
+
+    def certificate_depth(self, start: int) -> int:
+        """Depth at which the certificate of a pass whose first open depth is ``start`` begins.
+
+        A float32 reference shares the whole unmodified prefix with the executed pass. A
+        float64 reference leaves it at ``reference_depth``, so the float32 states from there
+        to ``start`` enter the certificate through their measured residuals.
+        """
+        return min(start, self.reference_depth()) if self.cfg.reference_dtype == "float64" else start
+
+    def reference_logits(self, ctx: _api.CallContext, start: Optional[int] = None):
+        """Logits of the frozen reference continuation, the one that a fallback serves.
+
+        In float32 the continuation may start at any cached state, because the transitions
+        before the first accepted step are the same operations on the same numbers.
+        """
+        inc = self.inc
+        with torch.no_grad():
+            if self.cfg.reference_dtype == "float32":
+                j0 = self.reference_depth() if start is None else int(start)
+                H, H0, W = ctx.inc_states[j0], ctx.H0, inc.weight()
+            else:
+                j0 = self.reference_depth()
+                H, H0, W = (v.to(torch.float64) for v in (ctx.inc_states[j0], ctx.H0, inc.weight()))
+            for j in range(j0, self.T):
+                H = inc.transition(H, H0, ctx.op, W, ctx, j)
+            if self.cfg.reference_dtype == "float32":
+                return inc.logits(H)
+            return (H @ self.A64 + inc.b_eff(torch.float64)).to(torch.float32)
 
     def growth_for(self) -> Optional[np.ndarray]:
         g = self.reg.get("growth")
@@ -186,6 +222,13 @@ class RTTSystem:
                 ctx.inc_logits = inc.logits(ctx.inc_states[self.T])
                 _api.cuda_sync()
                 ctx.timing["incumbent_pass_s"] = ctx.cache["prefix_time"][self.T] + time.perf_counter() - ts
+                if self.cfg.reference_dtype == "float64":
+                    # latency ratios stay relative to the cheaper float32 pass timed above
+                    ctx.cache["float32_logits"] = ctx.inc_logits
+                    ts = time.perf_counter()
+                    ctx.inc_logits = self.reference_logits(ctx)
+                    _api.cuda_sync()
+                    ctx.timing["reference_tail_s"] = time.perf_counter() - ts
             if self.proposal is not None and not ctx.cache.get("proposal_prepared", False):
                 _api.cuda_sync()
                 ts = time.perf_counter()
@@ -205,7 +248,8 @@ class RTTSystem:
             mu = torch.full((ctx.n,), self.w_norm ** 2 * _api.TANH2_PEAK if self.inc.activation == "tanh" else 0.0,
                             dtype=torch.float32, device=Z.device)
         else:
-            L, mu, _ = _api.interval_factors(Z, rho, self.split_prov, self.inc.activation, torch.float32)
+            L, mu, _ = _api.interval_factors(Z, rho, self.split_prov, self.inc.activation, torch.float32,
+                                             spectral=cfg.spectral_bound)
         infl = float(spec.provisional_inflation) * float(cfg.provisional_inflation)
         if infl != 1.0:
             L = torch.clamp(L * infl, max=self.w_norm)
@@ -215,18 +259,20 @@ class RTTSystem:
                                      store=[l + 1])
         return L, mu, lam[l + 1], xi[l + 1]
 
-    def row_allowance(self, l: int, r_prov_rows, n_left: int, spec: PolicySpec):
+    def row_allowance(self, l: int, r_next_rows, n_left: int, spec: PolicySpec):
+        """Displacement norm that a row may still take at depth l.
+
+        ``r_next_rows`` is the radius that earlier steps already put on the row at depth
+        l + 1, propagated with the factors of this depth; only the growth from l + 1 to T
+        is a proxy, and it is exactly one at the last depth.
+        """
         if not math.isfinite(spec.H_row):
-            return torch.full_like(r_prov_rows, float("inf"))
+            return torch.full_like(r_next_rows, float("inf"))
         g = self.growth_for()
-        if g is not None:
-            Pi_l, Pi_n = float(g[l]), float(g[l + 1])
-        else:
-            Pi_l, Pi_n = float(self.reg.get("growth_default", {}).get(str(l), 1.0)), \
-                float(self.reg.get("growth_default", {}).get(str(l + 1), 1.0))
-        Pi_n = max(Pi_n, 1e-6)
-        num = torch.clamp(spec.H_row / self.gamma - Pi_l * r_prov_rows, min=0.0)
-        return num / (Pi_n * max(1, n_left))
+        Pi_n = float(g[l + 1]) if g is not None else float(self.reg.get("growth_default", {}).get(str(l + 1), 1.0))
+        Pi_n = 1.0 if l == self.T - 1 else max(Pi_n, 1e-6)
+        radius = (1.0 - self.cfg.budget_reserve) * spec.H_row / self.gamma
+        return torch.clamp(radius / Pi_n - r_next_rows, min=0.0) / max(1, n_left)
 
     # ------------------------------------------------------------------
     def run(self, ctx: _api.CallContext, spec: PolicySpec, hook: Optional[Callable] = None,
@@ -236,7 +282,8 @@ class RTTSystem:
         cfg = self.cfg
         inc = self.inc
         T = self.T
-        opened = sorted(spec.open_depths if spec.open_depths is not None else self.open_all)
+        opened = sorted(spec.open_depths if spec.open_depths is not None else
+                        cfg.proposal_depths if spec.kind == "raw" and cfg.proposal_depths else self.open_all)
         start = min(opened) if opened else T
         self.prepare_call(ctx, prefix_only=True, prefix_depth=start)
         caps = self.caps_for(spec)
@@ -248,7 +295,7 @@ class RTTSystem:
         states = list(ctx.inc_states[: start + 1])
         H = states[-1]
         r_prov = torch.zeros(ctx.n, dtype=torch.float32, device=H.device)
-        B = float(spec.H_plus)
+        B = float(spec.H_plus) * (1.0 - cfg.budget_reserve)
         l0 = None
         steps: Dict[int, Any] = {}
         records: Dict[int, DepthRecord] = {}
@@ -259,6 +306,7 @@ class RTTSystem:
         opened_seen = 0
         tube_snap: Dict[int, Any] = {}
         self._post_hook = post_hook
+        self._adjoint = None
         self._adj_hit_time = 0.0        # adjoint computed earlier on this call by another policy: charge it here too
         self._adj_counted = False
         for l in range(start, T):
@@ -270,9 +318,9 @@ class RTTSystem:
             if is_open and (B > 1e-15 or spec.kind == "raw"):
                 td = time.perf_counter()
                 if spec.kind == "raw":
-                    cand = self.proposal.candidates(Hbar, l, ctx)
+                    cand = (self.proposal if self.raw_proposal is None else self.raw_proposal).candidates(Hbar, l, ctx)
                     cand = _api.norm_trim(cand, spec.row_trim if spec.row_trim is not None else cfg.row_trim)
-                    v = cand.sum(0)
+                    v = cfg.proposal_raw_weight * cand.sum(0)
                     rec = DepthRecord(depth=l, kind="raw", step_norm=float(torch.linalg.norm(v).item()))
                     records[l] = rec
                 else:
@@ -303,7 +351,7 @@ class RTTSystem:
                             L_last = torch.full((ctx.n,), self.w_norm, dtype=torch.float32, device=Hbar.device)
                         else:
                             L_last, _, _ = _api.interval_factors(Z, rho, self.split_prov, inc.activation, torch.float32,
-                                                            need_curvature=False)
+                                                            need_curvature=False, spectral=cfg.spectral_bound)
                     sn = None if v is None else torch.linalg.norm(v, dim=1)
                     r_prov = _api.tube_step(ctx.op, r_prov, L_last, ctx.keep(l + 1), sn, inc.alpha, inc.tau)
             L_last = None
@@ -317,7 +365,8 @@ class RTTSystem:
         _api.cuda_sync()
         t_run = time.perf_counter() - t_run0 + self._adj_hit_time
         res = ExecResult(policy=spec.name, kind=spec.kind, states=states, steps=steps, records=records,
-                         l0=l0, logits_T=logits_T, B_left=B, time_s=t_run, start_depth=start)
+                         l0=l0, logits_T=logits_T, B_left=B, time_s=t_run,
+                         start_depth=self.certificate_depth(start), first_open=start)
         res.diag["r_prov_T_max"] = float(r_prov.max().item()) if len(states) == T + 1 else None
         if record_tube:
             res.diag["tube_snap"] = tube_snap
@@ -355,8 +404,8 @@ class RTTSystem:
         nbr_lens = ctx.op.mm(lens_full)
         conf = lens_full[rows].max(1).values
         roles = _api.assign_roles(ctx.scored[rows], conf, self.role_thr)
-        r_rows = r_prov[rows]
-        rho = self.row_allowance(l, r_rows, n_left, spec)
+        r_next = _api.tube_step(ctx.op, r_prov, L, ctx.keep(l + 1), None, inc.alpha, inc.tau)
+        rho = self.row_allowance(l, r_next[rows], n_left, spec)
         cap_l = torch.from_numpy(caps[l].astype(np.float32)).to(Hbar.device)
         cap_rows = cap_l[roles]
         fmode = spec.feature_mode
@@ -379,16 +428,21 @@ class RTTSystem:
                                   s_post, self.gamma, h_row_feat, xn, hn)
         unit2 = (self.gamma / float(ctx.spec.nq)) ** 2
         with torch.no_grad():
-            pB = heads.posterior(feat, lens_full[rows])
-            # field ingredients
+            # field ingredients; the adjoint basis needs the posterior at the scored rows only
             is_scored_row = ctx.scored[rows]
-            qpos = torch.zeros(ctx.n, dtype=torch.long, device=Hbar.device)
+            prows = is_scored_row if cfg.field_basis == "adjoint" else torch.ones_like(is_scored_row)
+            post_state = _api.posterior_state_features(ctx, Hbar, nbr_lens, rows[prows]) if heads.state_dim else None
+            pB = heads.posterior(feat[prows], lens_full[rows[prows]], post_state)
             E0 = torch.zeros(ctx.n, self.d, dtype=torch.float32, device=Hbar.device)
-            resid_rows = (lens_full[rows] - pB) @ self.A32.t()           # [n_s, d]
+            resid_rows = (lens_full[rows[prows]] - pB) @ self.A32.t()    # [rows read by the posterior, d]
             srow = rows[is_scored_row]
-            E0[srow] = ctx.w[srow].unsqueeze(1) * resid_rows[is_scored_row]
-            E1 = ctx.op.tmm(E0)
-            E2 = ctx.op.tmm(E1)
+            E0[srow] = ctx.w[srow].unsqueeze(1) * resid_rows[is_scored_row[prows]]
+            if cfg.field_basis == "adjoint":
+                E_hops = [self._adjoint_field(ctx, l, kind_d, Z, E0)]
+                resid_rows = None
+            else:
+                E1 = ctx.op.tmm(E0)
+                E_hops = [E0, E1, ctx.op.tmm(E1)]
             adj_l = None
             if spec.kind == "posterior_gate":
                 g_rows = self._posterior_slope(ctx, l, Hbar, rows)
@@ -397,7 +451,7 @@ class RTTSystem:
                 g_rows = adversary["field"](ctx, l, Hbar, rows)
                 kappa = 0.0
             else:
-                g_rows = _api.field_estimate(heads, feat, di, rows, [E0, E1, E2], resid_rows, lam[rows], self.gamma,
+                g_rows = _api.field_estimate(heads, feat, di, rows, E_hops, resid_rows, lam[rows], self.gamma,
                                         adj_rows=None)
                 kappa = float((spec.radii or {}).get(l, cfg.kappa_train))
             sig2 = heads.variance(feat, di, unit2, cfg.cov_floor_rel)
@@ -406,7 +460,8 @@ class RTTSystem:
         if hook is not None:
             hook(dict(l=l, di=di, rows=rows, feat=feat, feat_pre=feat_pre, cand_nt=cand_nt, rho=rho,
                       cap_rows=cap_rows, roles=roles, theta=theta, D=D, lens_rows=lens_full[rows],
-                      E_hops=[E0, E1, E2], lam=lam, xi=xi, Hbar=Hbar, g=g_rows, sig2=sig2, pB=pB, adj=adj_l))
+                      E_hops=E_hops, lam=lam, xi=xi, Hbar=Hbar, g=g_rows, sig2=sig2, pB=pB, adj=adj_l,
+                      posterior_rows=prows, posterior_state=post_state))
         if spec.kind == "rtt" and not math.isfinite(kappa):
             rec.status = "infinite_radius"
             return None, rec, L
@@ -534,6 +589,11 @@ class RTTSystem:
             s0, s1 = blocks[i]
             t_full[k] = res.t[s0:s1]
         rec.t = t_full
+        if spec.kind == "rtt" and np.any(res.t > 0) and not rec.phi_prov <= -cfg.min_descent:
+            rec.status = "below_min_descent"
+            rec.t = np.zeros((K, M))
+            rec.charge_prov = 0.0
+            return None, rec, L
         if not np.any(res.t > 0):
             rec.charge_prov = 0.0
             return None, rec, L
@@ -571,6 +631,21 @@ class RTTSystem:
         ties.sort(key=lambda r: (phys_norm(r), r.branch))
         return ties[0]
 
+    def _adjoint_field(self, ctx, l, kind_d, Z, E0):
+        """The learned terminal residual E0 taken back to depth l + 1.
+
+        A contract depth reuses the recursion started at most adjoint_refresh
+        depths earlier in this call. Later depths recompute it from the current
+        residual, which matters there because earlier steps have already moved
+        the prediction and the recursion is at most b - 1 steps long.
+        """
+        steps = self.T - l - 1
+        if kind_d != "contract":
+            return _api.local_adjoint(self.inc, ctx, Z, l + 1, E0)[steps]
+        if self._adjoint is None or l - self._adjoint[0] >= self.cfg.adjoint_refresh:
+            self._adjoint = (l, _api.local_adjoint(self.inc, ctx, Z, l + 1, E0))
+        return self._adjoint[1][steps]
+
     def _window_U(self, ctx, l, Hbar, rows, roles, D, active):
         """Tangent basis U_l: first-order terminal-logit change of every coefficient,
         pushed through the reference tail from H-bar_{l+1}; and p_{l,i}."""
@@ -579,14 +654,13 @@ class RTTSystem:
         zT = inc.logits(states[-1])[ctx.q_idx]
         p_ref = torch.softmax(zT.to(torch.float64), dim=1)
         M = D.shape[0]
-        X = torch.zeros(len(active) * M, ctx.n, self.d, dtype=torch.float32, device=D.device)
+        X = torch.zeros(len(active) * M, rows.shape[0], self.d, dtype=torch.float32, device=D.device)
         for i, k in enumerate(active):
             sel = roles == k
-            r_k = rows[sel]
             for m in range(M):
-                X[i * M + m, r_k] = D[m, sel]
-        XT = _api.tail_jvp(inc, ctx, derivs, l + 1, X)
-        U = XT[:, ctx.q_idx] @ self.A32                                   # [nv, nq, C]
+                X[i * M + m, sel] = D[m, sel]
+        XT = _api.tail_jvp_scored(inc, ctx, derivs, l + 1, rows, X)
+        U = XT @ self.A32                                                 # [nv, nq, C]
         return U.permute(1, 2, 0).contiguous().to(torch.float64), p_ref
 
     def _last_depth_U(self, ctx, rows, roles, D, active):

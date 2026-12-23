@@ -102,9 +102,11 @@ def calibrate_member(system: _api.RTTSystem, env: _api.BaseEnv, cfg: _api.RTTCon
             pi_l = float(trust_share.get(l, trust_share.get(str(l), 0.0)))
             dl = member.delta_cov * pi_l
             scores: List[float] = []
-            if dl <= 0:
+            if not math.isfinite(conformal_quantile([0.0] * n_r, dl)):
+                # n_r scores cannot support this level, whatever their values: the depth stays closed
                 radii[l] = float("inf")
                 all_scores[l] = scores
+                _api.log(f"[CALIB {member.name}] depth {l}: delta_l={dl:.4g} needs more than {n_r} episodes; closed")
                 continue
             for e in range(n_r):
                 ctx = env.build(gen.make(f"{stage_tag}:d{l}", pool, "mixture", e))

@@ -49,18 +49,62 @@ class NativeProposal(nn.Module):
         emb = self.depth_emb[depth].unsqueeze(0).expand(n, -1)
         logits = self.q_bank(torch.cat([Hbar, emb], 1)) @ self.k_bank.t() / math.sqrt(self.att_dim)
         a = torch.softmax(logits, dim=1)
-        c1 = a @ self.bank - Hbar
+        c1 = (a @ self.bank - Hbar) * torch.exp(self.log_scale[depth, 0])
+        return torch.stack([c1, self.attention_candidate(Hbar, depth, ctx)], 0)
+
+    def attention_candidate(self, Hbar, depth: int, ctx: _api.CallContext):
+        n = Hbar.shape[0]
         op = ctx.op
         q = self.q_att(Hbar)
         k = self.k_att(Hbar)
-        e = torch.tanh((q[op.rows] * k[op.cols]).sum(1) / math.sqrt(self.att_dim))
+        e = torch.tanh(op.edge_dot(q, k) / math.sqrt(self.att_dim))
         e = e * (op.rows != op.cols).to(e.dtype)
         vals = op.vals64.to(e.dtype) * e
         msg = op.edge_values_mm(vals, Hbar)
         rs = op.edge_values_mm(vals, torch.ones(n, 1, dtype=Hbar.dtype, device=Hbar.device))
-        c2 = self.v_att(msg - rs * Hbar)
-        s = torch.exp(self.log_scale[depth])
-        return torch.stack([c1 * s[0], c2 * s[1]], 0)
+        return self.v_att(msg - rs * Hbar) * torch.exp(self.log_scale[depth, 1])
+
+
+class AdapterProposal(nn.Module):
+    """Residual adapter: candidate 1 is a two-layer MLP displacement shared by all open
+    depths, with a depth embedding; candidate 2 is the signed attention branch above.
+
+    The adapter reads the executed state, its one-hop mean and two hops of the logit
+    lens, the state information of the strongest one-pass corrector. It starts at zero,
+    so the raw update starts next to the incumbent.
+    """
+    M = 2
+    name = "adapter"
+    prepare_call = NativeProposal.prepare_call
+    attention_candidate = NativeProposal.attention_candidate
+
+    def __init__(self, inc, cfg: _api.RTTConfig, seed: int = 0):
+        super().__init__()
+        d = self.d = int(inc.hidden)
+        self.att_dim = int(cfg.att_dim)
+        self.depth_emb = nn.Parameter(torch.zeros(cfg.T, 16))
+        self.adapter = _api.MLP(2 * d + 2 * int(inc.num_classes) + 16, int(cfg.adapter_hidden), d, zero_last=True)
+        self.q_att = nn.Linear(d, self.att_dim)
+        self.k_att = nn.Linear(d, self.att_dim)
+        self.v_att = nn.Linear(d, d, bias=False)
+        with torch.no_grad():
+            self.v_att.weight.copy_(torch.eye(d) * 0.5)
+        self.log_scale = nn.Parameter(torch.full((cfg.T, 2), math.log(0.05)))       # column 1: attention branch
+        self.__dict__["_frozen_head"] = inc          # read only, and not a parameter of the proposal
+
+    def candidates(self, Hbar, depth: int, ctx: _api.CallContext):
+        lens = torch.softmax(self._frozen_head.logits(Hbar), dim=1)
+        lens_1 = ctx.op.mm(lens)
+        emb = self.depth_emb[depth].unsqueeze(0).expand(Hbar.shape[0], -1)
+        c1 = self.adapter(torch.cat([Hbar, ctx.op.mm(Hbar), lens_1, ctx.op.mm(lens_1), emb], 1))
+        return torch.stack([c1, self.attention_candidate(Hbar, depth, ctx)], 0)
+
+
+def make_native_proposal(inc, cfg: _api.RTTConfig, seed: int):
+    """The proposal trained by the native pipeline (``proposal_kind``)."""
+    if cfg.proposal_kind == "adapter":
+        return AdapterProposal(inc, cfg, seed)
+    return NativeProposal(cfg.hidden, cfg, seed)
 
 
 class StateProposal(nn.Module):
@@ -211,7 +255,16 @@ def build_call_features(ctx: _api.CallContext, pT_full, rows):
     return torch.nan_to_num(out, nan=0.0, posinf=10.0, neginf=-30.0)
 
 
-N_FIELD_COEFFS = 4      # three local residual fields and a support-row residual
+def posterior_state_dim(C: int, cfg: _api.RTTConfig) -> int:
+    return 2 * int(cfg.hidden) + int(C) if cfg.posterior_inputs == "state" else 0
+
+
+def posterior_state_features(ctx: _api.CallContext, Hbar, nbr_lens, rows):
+    """The executed state, its one-hop mean and the two-hop mean of the logit lens."""
+    return torch.cat([Hbar[rows], ctx.op.mm(Hbar)[rows], ctx.op.mm(nbr_lens)[rows]], 1)
+
+
+N_FIELD_COEFFS = 4      # up to three propagated residual fields, then a support-row residual
 
 
 class RTTHeads(nn.Module):
@@ -224,7 +277,8 @@ class RTTHeads(nn.Module):
     def __init__(self, F_in: int, C: int, n_open: int, cfg: _api.RTTConfig):
         super().__init__()
         h = int(cfg.head_hidden)
-        self.post = _api.MLP(F_in, h, C, zero_last=True)
+        self.state_dim = posterior_state_dim(C, cfg)
+        self.post = _api.MLP(F_in + self.state_dim, h, C, zero_last=True)
         self.field = _api.MLP(F_in, h, N_FIELD_COEFFS, zero_last=True)
         init = torch.full((n_open, N_FIELD_COEFFS), -3.0)
         init[:, 0] = math.log(math.e - 1.0)
@@ -238,7 +292,11 @@ class RTTHeads(nn.Module):
         self.C = C
         self.n_open = n_open
 
-    def posterior(self, feat, lens_rows):
+    def posterior(self, feat, lens_rows, state=None):
+        if self.state_dim:
+            if state is None or state.shape[1] != self.state_dim:
+                raise ValueError("This posterior head also reads the state features of its rows")
+            feat = torch.cat([feat, state], 1)
         return torch.softmax(torch.log(torch.clamp(lens_rows, min=1e-8)) + self.post(feat), dim=1)
 
     def field_coeffs(self, feat, depth_index: int):
@@ -277,8 +335,12 @@ def field_estimate(heads: RTTHeads, feat, depth_index: int, rows, E0_hops: List[
     Targets are the full reference-tail loss slopes, evaluated offline.
     """
     beta = heads.field_coeffs(feat, depth_index)                   # [n_s, 4]
-    g = beta[:, 0:1] * E0_hops[0][rows] + beta[:, 1:2] * E0_hops[1][rows] + beta[:, 2:3] * E0_hops[2][rows]
-    g = g + beta[:, 3:4] * (lam_rows / max(gamma, 1e-12)).unsqueeze(1) * E_self_rows
+    if len(E0_hops) >= N_FIELD_COEFFS:
+        raise ValueError("The last coefficient belongs to the self term")
+    g = 0.0 if E_self_rows is None else \
+        beta[:, 3:4] * (lam_rows / max(gamma, 1e-12)).unsqueeze(1) * E_self_rows
+    for h, field in enumerate(E0_hops):
+        g = g + beta[:, h:h + 1] * field[rows]
     if adj_rows is not None:
         raise ValueError("An incumbent-endpoint adjoint is not a deployment field input")
     return g

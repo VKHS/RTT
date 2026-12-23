@@ -27,42 +27,58 @@ def uniform_caps(cfg: _api.RTTConfig) -> np.ndarray:
 
 def train_native_proposal(system: _api.RTTSystem, env: _api.BaseEnv, cfg: _api.RTTConfig, steps: int, seed: int,
                           pool: str = "fit") -> dict:
-    """The learned update: minimise terminal CE of the raw update (t = 1 on both
-    norm-trimmed candidates at every open depth) on <=2017 episodes."""
+    """The learned update: minimise terminal CE of the raw update (proposal_raw_weight on
+    both norm-trimmed candidates at every proposal depth) on fitting episodes."""
     _api.set_global_seeds(seed)
     prop = system.proposal
     inc = system.inc
     for p in prop.parameters():
         p.requires_grad_(True)
-    opt = _api.AdamW(prop.parameters(), lr=cfg.lr_proposal, weight_decay=1e-5)
+    scales = [p for name, p in prop.named_parameters() if name == "log_scale"]
+    others = [p for name, p in prop.named_parameters() if name != "log_scale"]
+    opts = [_api.AdamW(others, lr=cfg.lr_proposal, weight_decay=1e-5),
+            _api.AdamW(scales, lr=cfg.lr_proposal * cfg.proposal_scale_lr,
+                       weight_decay=1e-5 if cfg.proposal_scale_lr == 1.0 else 0.0)]
     gen = env.generator
-    losses, gains = [], []
+    losses, gains, prices = [], [], []
+    weight, target = float(cfg.proposal_price_weight), float(cfg.proposal_price_target)
+    depths = set(cfg.proposal_depths or cfg.open_depths())
     t0 = time.time()
     for s in range(steps):
         ctx = env.build(gen.make("phase2_proposal", pool, "mixture", s))
         system.prepare_call(ctx, time_prefix=False)
         W = inc.weight()
-        H = ctx.inc_states[cfg.open_first].detach()
-        for l in range(cfg.open_first, cfg.T):
-            Hbar = inc.transition(H, ctx.H0, ctx.op, W, ctx, l, differentiable=True)
-            cand = _api.norm_trim(prop.candidates(Hbar, l, ctx), cfg.row_trim)
-            H = Hbar + cand.sum(0)
+        H = ctx.inc_states[min(depths)].detach()
+        for l in range(min(depths), cfg.T):
+            H = inc.transition(H, ctx.H0, ctx.op, W, ctx, l, differentiable=True)
+            if l in depths:
+                H = H + cfg.proposal_raw_weight * _api.norm_trim(prop.candidates(H, l, ctx), cfg.row_trim).sum(0)
         z = inc.logits(H[ctx.q_idx])
-        loss = F.cross_entropy(z, ctx.y_q)
+        ce = F.cross_entropy(z, ctx.y_q)
+        reference = ctx.inc_logits[ctx.q_idx].detach()
+        price = (torch.log_softmax(reference, 1) - torch.log_softmax(z, 1)).max(1).values.mean()
+        loss = ce + weight * price
         with torch.no_grad():
-            base = F.cross_entropy(ctx.inc_logits[ctx.q_idx], ctx.y_q)
-        opt.zero_grad()
+            base = F.cross_entropy(reference, ctx.y_q)
+        for opt in opts:
+            opt.zero_grad()
         loss.backward()
         _api.clip_grad_norm(list(prop.parameters()), 5.0)
-        opt.step()
-        losses.append(float(loss.item()))
-        gains.append(float(base.item() - loss.item()))
+        for opt in opts:
+            opt.step()
+        losses.append(float(ce.item()))
+        gains.append(float(base.item() - ce.item()))
+        prices.append(float(price.item()))
+        if target > 0:
+            weight = max(0.0, weight + cfg.proposal_dual_step * (prices[-1] / target - 1.0))
         if (s + 1) % max(1, steps // 10) == 0:
-            _api.log(f"[PROPOSAL] step {s+1}/{steps} CE={np.mean(losses[-100:]):.4f} raw gain vs incumbent={np.mean(gains[-100:]):+.5f} ({time.time()-t0:.0f}s)")
+            _api.log(f"[PROPOSAL] step {s+1}/{steps} CE={np.mean(losses[-100:]):.4f} raw gain vs incumbent={np.mean(gains[-100:]):+.5f} "
+                f"one-sided price={np.mean(prices[-100:]):.4f} weight={weight:.3f} ({time.time()-t0:.0f}s)")
     for p in prop.parameters():
         p.requires_grad_(False)
     prop.eval()
-    return {"steps": steps, "final_ce": float(np.mean(losses[-100:])), "final_raw_gain": float(np.mean(gains[-100:]))}
+    return {"steps": steps, "final_ce": float(np.mean(losses[-100:])), "final_raw_gain": float(np.mean(gains[-100:])),
+            "final_one_sided_price": float(np.mean(prices[-100:])), "price_weight": weight, "price_target": target}
 
 
 @torch.no_grad() if TORCH_AVAILABLE else (lambda f: f)
@@ -108,11 +124,47 @@ def true_slope_field(system: _api.RTTSystem, ctx: _api.CallContext, l: int, Hbar
         return _api.tail_vjp(inc, ctx, derivs, l + 1, G_T)
 
 
+class GateReplay:
+    """One executed call, replayed differentiably with every decision of the gate held fixed.
+
+    The solver output t minimises the gate's own model of the loss change, so to first
+    order it does not contribute to the derivative with respect to the candidates.
+    """
+
+    def __init__(self):
+        self.steps: dict = {}
+        self._seen: dict = {}
+
+    def seen(self, info: dict) -> None:
+        self._seen = {k: info[k].detach() for k in ("rows", "roles", "theta", "rho", "cap_rows")}
+
+    def accepted(self, info: dict) -> None:
+        self.steps[info["l"]] = {**self._seen, "t": info["t"]}
+
+    def logits(self, system: _api.RTTSystem, ctx: _api.CallContext, states: List[Any]):
+        """Terminal logits of the scored rows, a function of the proposal's parameters."""
+        inc, cfg = system.inc, system.cfg
+        W = inc.weight()
+        start = min(self.steps)
+        H = states[start].detach()
+        for l in range(start, cfg.T):
+            H = inc.transition(H, ctx.H0, ctx.op, W, ctx, l, differentiable=True)
+            step = self.steps.get(l)
+            if step is not None:
+                rows = step["rows"]
+                cand = _api.norm_trim(system.proposal.candidates(H, l, ctx)[:, rows], cfg.row_trim)
+                D = _api.row_budget_trim(cand * step["theta"].view(1, -1, 1), step["rho"], step["cap_rows"])
+                t = torch.from_numpy(step["t"].astype(np.float32)).to(D.device)[step["roles"]]
+                H = H.index_add(0, rows, torch.einsum("nm,mnd->nd", t, D))
+        return inc.logits(H[ctx.q_idx])
+
+
 def train_heads(system: _api.RTTSystem, env: _api.BaseEnv, cfg: _api.RTTConfig, steps: int, seed: int,
                 heads_key: str = "heads", feature_mode: str = "support", slope_mode: str = "full",
-                pool: str = "fit") -> dict:
+                pool: str = "fit", joint_steps: int = 0, price_weight: float = 0.0) -> dict:
     """Phase two: heads trained on trajectories executed by the current policy
-    (through the executed gate) with full-loss slope targets."""
+    (through the executed gate) with full-loss slope targets.  In the last
+    ``joint_steps`` steps the proposal is trained through the same executions."""
     _api.set_global_seeds(seed)
     heads = system.heads if heads_key == "heads" else system.extra_heads[heads_key]
     for p in heads.parameters():
@@ -123,31 +175,44 @@ def train_heads(system: _api.RTTSystem, env: _api.BaseEnv, cfg: _api.RTTConfig, 
     spec = _api.PolicySpec(name="train", kind="rtt", H_plus=cfg.H_plus, H_row=cfg.H_row, radii=None,
                       caps_key="caps_train", feature_mode=feature_mode, heads_key=heads_key)
     stats = {"field": [], "post": [], "cov": [], "theta": [], "rel_err": []}
+    if joint_steps:
+        for p in system.proposal.parameters():
+            p.requires_grad_(True)
+        opt_prop = _api.AdamW(system.proposal.parameters(), lr=cfg.lr_joint, weight_decay=1e-5)
+        stats.update({"gate_gain": [], "gate_price": []})
     t0 = time.time()
     A32 = system.A32
-    for s in range(steps):
+    for s in range(steps + joint_steps):
         ctx = env.build(gen.make("phase2_heads", pool, "mixture", s))
-        system.prepare_call(ctx, time_prefix=False, prefix_only=True)
+        joint = s >= steps
+        replay = GateReplay()
+        system.prepare_call(ctx, time_prefix=False, prefix_only=not joint)
 
         def hook(info):
             l = info["l"]
             di = info["di"]
             rows = info["rows"]
+            replay.seen(info)
             g_true_full = true_slope_field(system, ctx, l, info["Hbar"], slope_mode)
             g_true = g_true_full[rows]
             feat = info["feat"].detach()
             feat_pre = info["feat_pre"].detach()
             lens_rows = info["lens_rows"].detach()
-            pB = heads.posterior(feat, lens_rows)
-            resid = (lens_rows - pB) @ A32.t()
+            read = info["posterior_rows"]                 # rows whose posterior the field uses
+            pB = heads.posterior(feat[read], lens_rows[read], info["posterior_state"])
             sc = ctx.scored[rows]
             srow = rows[sc]
-            E0 = torch.zeros(ctx.n, system.d, dtype=torch.float32, device=pB.device)
-            E0 = E0.index_put((srow,), ctx.w[srow].unsqueeze(1) * resid[sc])
-            E1 = ctx.op.tmm(E0)
-            E2 = ctx.op.tmm(E1)
+            if cfg.field_basis == "adjoint":
+                # The recursion is linear in the residual; the posterior head has its own loss below.
+                E_hops, resid = [E.detach() for E in info["E_hops"]], None
+            else:
+                resid = (lens_rows - pB) @ A32.t()
+                E0 = torch.zeros(ctx.n, system.d, dtype=torch.float32, device=pB.device)
+                E0 = E0.index_put((srow,), ctx.w[srow].unsqueeze(1) * resid[sc])
+                E1 = ctx.op.tmm(E0)
+                E_hops = [E0, E1, ctx.op.tmm(E1)]
             adj = info.get("adj")
-            ghat = _api.field_estimate(heads, feat, di, rows, [E0, E1, E2], resid, info["lam"][rows].detach(), system.gamma,
+            ghat = _api.field_estimate(heads, feat, di, rows, E_hops, resid, info["lam"][rows].detach(), system.gamma,
                                   adj_rows=None if adj is None else adj[rows])
             D = info["D"].detach()
             roles = info["roles"]
@@ -162,7 +227,7 @@ def train_heads(system: _api.RTTSystem, env: _api.BaseEnv, cfg: _api.RTTConfig, 
             y_rows = torch.full((rows.shape[0],), -1, dtype=torch.long, device=D.device)
             pos = torch.full((ctx.n,), -1, dtype=torch.long, device=D.device)
             pos[ctx.q_idx] = torch.arange(ctx.q_idx.shape[0], device=D.device)
-            ridx = pos[rows]
+            ridx = pos[rows[read]]
             has = ridx >= 0
             L_post = torch.zeros((), device=D.device)
             if bool(has.any().item()):
@@ -206,18 +271,40 @@ def train_heads(system: _api.RTTSystem, env: _api.BaseEnv, cfg: _api.RTTConfig, 
             stats["theta"].append(float(L_theta.item()))
 
         opt.zero_grad()
-        system.run(ctx, spec, hook=hook, keep_records=False)
+        res = system.run(ctx, spec, hook=hook, post_hook=replay.accepted if joint else None, keep_records=False)
         _api.clip_grad_norm(list(heads.parameters()), 5.0)
         opt.step()
-        if (s + 1) % max(1, steps // 10) == 0:
-            _api.log(f"[HEADS {heads_key}] step {s+1}/{steps} "
+        if joint and replay.steps:
+            z = replay.logits(system, ctx, res.states)
+            reference = ctx.inc_logits[ctx.q_idx].detach()
+            ce = F.cross_entropy(z, ctx.y_q)
+            price = (torch.log_softmax(reference, 1) - torch.log_softmax(z, 1)).max(1).values.mean()
+            opt_prop.zero_grad()
+            (ce + price_weight * price).backward()
+            _api.clip_grad_norm(list(system.proposal.parameters()), 5.0)
+            opt_prop.step()
+            stats["gate_gain"].append(float((F.cross_entropy(reference, ctx.y_q) - ce).item()))
+            stats["gate_price"].append(float(price.item()))
+            if cfg.proposal_price_target > 0:
+                # the gate already caps the price, so the weight falls while budget is left over
+                step = cfg.proposal_dual_step * (stats["gate_price"][-1] / cfg.proposal_price_target - 1.0)
+                price_weight = max(0.0, price_weight + step)
+        if (s + 1) % max(1, (steps + joint_steps) // 10) == 0:
+            extra = "" if not stats.get("gate_gain") else (f" gated gain={np.mean(stats['gate_gain'][-50:]):+.5f}"
+                                                           f" price={np.mean(stats['gate_price'][-50:]):.4f}"
+                                                           f" weight={price_weight:.3f}")
+            _api.log(f"[HEADS {heads_key}] step {s+1}/{steps + joint_steps} "
                 f"field={np.mean(stats['field'][-200:]):.4f} "
                 f"post={np.mean(stats['post'][-200:]):.4f} cov={np.mean(stats['cov'][-200:]):.3f} "
-                f"theta={np.mean(stats['theta'][-200:]):.4f} ({time.time()-t0:.0f}s)")
+                f"theta={np.mean(stats['theta'][-200:]):.4f}{extra} ({time.time()-t0:.0f}s)")
     for p in heads.parameters():
         p.requires_grad_(False)
     heads.eval()
-    return {k: (float(np.mean(v[-200:])) if v else None) for k, v in stats.items() if k != "rel_err"}
+    if joint_steps:
+        for p in system.proposal.parameters():
+            p.requires_grad_(False)
+    out = {k: (float(np.mean(v[-200:])) if v else None) for k, v in stats.items() if k != "rel_err"}
+    return {**out, "steps": steps, "joint_steps": joint_steps, "joint_price_weight": price_weight if joint_steps else None}
 
 
 def train_tr_head(system: _api.RTTSystem, env: _api.BaseEnv, cfg: _api.RTTConfig, steps: int, seed: int, mode: str) -> dict:

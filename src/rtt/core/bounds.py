@@ -32,6 +32,12 @@ def gamma_m(m: float, u: float) -> float:
     return mu / (1.0 - mu)
 
 
+def gamma_rows(m, u: float):
+    """gamma_m for a tensor of accumulation lengths."""
+    mu = m * float(u)
+    return torch.where(mu < 1.0, mu / torch.clamp(1.0 - mu, min=1e-300), torch.full_like(mu, float("inf")))
+
+
 class Rounding:
     """Outward rounding by a-priori inflation.  'up' maps a nonnegative float64
     upper bound to a slightly larger float64 (relative + absolute margin, then one
@@ -136,13 +142,43 @@ def _tanh2_sup(lo, hi):
     return torch.where(inside, peak, torch.where(left, f(hi), f(lo)))
 
 
+def spectral_norm_upper(M, squarings: int = 4):
+    """Upper bound on ``||M_i||_2`` for a batch of square matrices, by repeated squaring.
+
+    ``||A A^T||_2 = ||A||_2^2`` holds for every real A, so after ``s`` squarings
+    ``||M||_2 = ||A_s||_2^(1/2^s) <= ||A_s||_F^(1/2^s)``. For k x k matrices the
+    result exceeds the norm by at most the factor ``k^(1/2^(s+1))`` (1.068 for
+    k = 8, s = 4, so 1.034 on a Jacobian factor), and by far less when the top
+    eigenvalue is separated. Every iterate is rescaled to unit Frobenius norm.
+    There ``||A||_2 >= k^(-1/2)``, so one squaring adds a relative rounding error
+    of at most ``k * gamma_k`` and the halving weights keep the total below twice
+    that, far inside the checker's outward inflation in float64.
+    """
+    tiny = torch.finfo(M.dtype).tiny
+    scale = torch.clamp(torch.linalg.matrix_norm(M), min=tiny)
+    log_bound = torch.log(scale)
+    A = M / scale.view(-1, 1, 1)
+    weight = 1.0
+    for _ in range(int(squarings)):
+        A = torch.bmm(A, A.transpose(1, 2))
+        weight *= 0.5
+        scale = torch.clamp(torch.linalg.matrix_norm(A), min=tiny)
+        log_bound = log_bound + weight * torch.log(scale)
+        A = A / scale.view(-1, 1, 1)
+    return torch.exp(log_bound)
+
+
 def interval_factors(Z, rho_row, split: SpectralSplit, activation: str, dtype,
                      margin_Z=None, need_curvature: bool = True, chunk: int = 32768,
-                     rounding: Rounding = NO_ROUNDING, global_only: bool = False):
+                     rounding: Rounding = NO_ROUNDING, global_only: bool = False, spectral: str = "eig"):
     """Per-row factors on a tube.  Z [n,d] pre-activations at the tube centre,
     rho_row [n] = (P r)_i (pre-activation input radius).  Returns (L [n], mu [n],
     stats).  L_i >= ||W diag(sbar_i)||_2 >= every Jacobian norm on the tube
-    (Lemma 1); mu_i bounds the curvature of the row map on the tube."""
+    (Lemma 1); mu_i bounds the curvature of the row map on the tube.  The top
+    eigenvalue in Lemma 1 comes from an eigen-solver (spectral='eig') or from the
+    slightly larger, cheaper bound of spectral_norm_upper (spectral='power')."""
+    if spectral not in ("eig", "power"):
+        raise ValueError(f"unknown spectral bound {spectral!r}")
     n, d = Z.shape
     wn = split.w_norm
     if activation != "tanh" or global_only:
@@ -167,7 +203,7 @@ def interval_factors(Z, rho_row, split: SpectralSplit, activation: str, dtype,
         s2 = sbar * sbar
         M = (s2 @ BB).reshape(s1 - s0, k, k)
         M = 0.5 * (M + M.transpose(1, 2))
-        lam = torch.linalg.eigvalsh(M)[:, -1]
+        lam = torch.linalg.eigvalsh(M)[:, -1] if spectral == "eig" else spectral_norm_upper(M)
         tr = torch.diagonal(M, dim1=1, dim2=2).sum(1)
         if dtype == torch.float64:
             lam = lam + (10.0 * k + 2.0 * d * k) * EPS64 * tr.abs()
@@ -236,12 +272,15 @@ def tube_step(op: _api.GraphOp, r, L, keep, step_norm, alpha: float, tau: float,
 
 
 def scalar_growth(L_mean_by_depth: Dict[int, float], alpha: float, tau: float, T: int) -> Dict[int, float]:
-    """Pi_l = prod_{j>l} (1-a)(1-t+t*Lbar_j): scalar contract growth from depth l+1 to T."""
-    out = {T - 1: 1.0}
+    """Pi_l = prod_{j=l}^{T-1} (1-a)(1-t+t*Lbar_j): scalar contract growth from depth l to T.
+
+    The product has T - l factors, as in Table 7: a constant factor passes the cap
+    Pi_max = 20 at the first open depth 16 up to 20^(1/16) = 1.206, and the global
+    factor 1.386 leaves only the depths l >= 23 usable.
+    """
+    out = {}
     g = 1.0
-    for l in range(T - 2, -1, -1):
-        j = l + 1
-        g *= (1.0 - alpha) * (1.0 - tau + tau * float(L_mean_by_depth.get(j, 1.0)))
+    for l in range(T - 1, -1, -1):
+        g *= (1.0 - alpha) * (1.0 - tau + tau * float(L_mean_by_depth.get(l, 1.0)))
         out[l] = g
     return out
-

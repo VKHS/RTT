@@ -31,10 +31,11 @@ def proposal_rows_features(system: _api.RTTSystem, ctx: _api.CallContext, depths
     if depths is None:
         depths = [cfg.open_first, (cfg.open_first + cfg.T - 1) // 2, cfg.T - 1]
     feats = []
+    proposal = system.proposal if system.raw_proposal is None else system.raw_proposal
     with torch.no_grad():
         for l in depths:
             Hbar = ctx.inc_states[l + 1]
-            cand = _api.norm_trim(system.proposal.candidates(Hbar, l, ctx), cfg.row_trim)
+            cand = _api.norm_trim(proposal.candidates(Hbar, l, ctx), cfg.row_trim)
             feats.append(_api.support_features(cand, system.probes, "support", scale=cfg.row_trim))
     out = torch.cat(feats, 1)
     ctx.cache[key] = out
@@ -84,7 +85,8 @@ def matched_corrector_width(d: int, C: int, hops: int, use_rows: bool,
     h = cfg.head_hidden
     def mlp_params(inputs, outputs, width):
         return inputs * width + width + width * width + width + width * outputs + outputs
-    target = sum(mlp_params(fin, out, h) for out in (C, _api.N_FIELD_COEFFS, 1, 1))
+    target = mlp_params(fin + _api.posterior_state_dim(C, cfg), C, h)
+    target += sum(mlp_params(fin, out, h) for out in (_api.N_FIELD_COEFFS, 1, 1))
     target += len(cfg.open_depths()) * (_api.N_FIELD_COEFFS + 1)
     inputs = d + C + ((hops * C + d) if hops > 0 else 0) + (6 * cfg.probes_per_sign if use_rows else 0)
     width_real = (-(inputs + C + 2) + math.sqrt((inputs + C + 2) ** 2 + 4 * (target - C))) / 2

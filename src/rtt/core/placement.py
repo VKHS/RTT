@@ -30,7 +30,8 @@ def seeded_growth_ratios(system: _api.RTTSystem, ctx: _api.CallContext, H_row: f
         for j in range(cfg.open_first, T):
             _, Z = inc.transition(ctx.inc_states[j], ctx.H0, ctx.op, W, ctx, j, return_pre=True)
             rho = ctx.op.mm(torch.full((ctx.n,), seed_r, dtype=torch.float32, device=Z.device))
-            L, _, _ = _api.interval_factors(Z, rho, system.split_prov, inc.activation, torch.float32, need_curvature=False)
+            L, _, _ = _api.interval_factors(Z, rho, system.split_prov, inc.activation, torch.float32,
+                                            need_curvature=False, spectral=cfg.spectral_bound)
             Ls[j] = L
         for j0 in range(cfg.open_first, T + 1):
             r = torch.ones(ctx.n, dtype=torch.float32, device=ctx.H0.device)

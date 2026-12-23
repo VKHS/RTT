@@ -21,8 +21,8 @@ REQUIRED_TASKS = {
     "proposal": {"native"},
     "phase2": {"heads_native", "correctors_native"},
     "placement": {"native"},
-    "calibration": {f"native__{m.name}" for m in _api.default_library() if m.radii_mode == "sequential"},
-    "selection": {f"{m.name}__{p}" for m in _api.default_library() for p in ("mixture", "clean", "cache", "noise")},
+    "calibration": set(),   # filled from the registered members
+    "selection": set(),     # filled from the registered members
     "development": set(),
     "audit": set(),     # filled dynamically: all mixture shards
     "breadth": set(),
@@ -57,6 +57,10 @@ def run_gate(suite: _api.Suite, stage: str, cfg: _api.RTTConfig) -> int:
     required = set(REQUIRED_TASKS.get(stage, set()))
     if stage == "audit":
         required = {t["task"] for t in tasks if t["task"].startswith("mixture__")}
+    elif stage == "calibration":
+        required = {f"native__{m.name}" for m in _api.registered_library(cfg) if m.radii_mode == "sequential"}
+    elif stage == "selection":
+        required = {f"{m.name}__{p}" for m in _api.registered_library(cfg) for p in ("mixture", "clean", "cache", "noise")}
     statuses = {}
     retry, fatal, optional_failed = [], [], []
     for t in tasks:
@@ -136,7 +140,7 @@ def stage_records(suite: _api.Suite, stage: str, prefix: Optional[str] = None) -
 
 def apply_selection(suite: _api.Suite, cfg: _api.RTTConfig) -> dict:
     """Fixed-sequence selection over the pre-ordered library (Appendix D)."""
-    lib = _api.default_library()
+    lib = _api.registered_library(cfg)
     recs = stage_records(suite, "selection")
     failed_records = [r for r in recs if r.get("kind") != "group" and r.get("status") != "OK"]
     if failed_records:

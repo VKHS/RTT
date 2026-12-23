@@ -77,24 +77,17 @@ class Suite:
 
     def config(self) -> Tuple[_api.RTTConfig, dict]:
         obj = _api.read_json(self.manifest / "rtt_config.json")
-        cfg = _api.RTTConfig()
-        for k, v in obj["config"].items():
-            if hasattr(cfg, k):
-                cur = getattr(cfg, k)
-                if isinstance(cur, tuple) and isinstance(v, list):
-                    v = tuple(v)
-                setattr(cfg, k, v)
-        return cfg, obj
+        return _api.restored_config(obj["config"]), obj
 
 
 def write_suite_config(suite: Suite, cfg: _api.RTTConfig, args: argparse.Namespace) -> None:
-    dataset_keys = ("dataset_kind", "dataset_name", "dataset_root", "graph_pt", "rtt_graph_npz",
+    dataset_keys = ("dataset_kind", "dataset_name", "dataset_options", "dataset_root", "graph_pt", "rtt_graph_npz",
                     "external_feature_pt", "feature_normalization", "use_node_year",
                     "synthetic_nodes", "synthetic_classes", "synthetic_features", "synthetic_seed")
     obj = {"config": cfg.to_dict(), "version": _api.VERSION, "version_tag": _api.VERSION_TAG, "created_utc": _api.now_utc(),
            "dataset_kind": args.dataset_kind, "scale": cfg.scale_name,
            "dataset_arguments": {key: getattr(args, key, None) for key in dataset_keys},
-           "library": [dataclasses.asdict(m) for m in _api.default_library()],
+           "library": [dataclasses.asdict(m) for m in _api.registered_library(cfg)],
            "implementation_choices": _api.IMPLEMENTATION_CHOICES}
     _api.write_json(suite.manifest / "rtt_config.json", obj)
 

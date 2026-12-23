@@ -1,0 +1,6 @@
+* text=auto eol=lf
+*.png binary
+*.gif binary
+*.npz binary
+*.gz binary
+*.ipynb linguist-documentation

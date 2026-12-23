@@ -11,6 +11,7 @@ from ._imports import (
     argparse,
     dataclass,
     hashlib,
+    json,
     np,
     os,
     torch,
@@ -242,11 +243,33 @@ def synthetic_graph(n: int = 1600, num_classes: int = 6, num_features: int = 16,
                      feature_note="synthetic class-conditional Gaussian features")
 
 
+NATIVE_DATASETS = ("ogbn-arxiv", "arxiv-cs2019")
+
+
+def arxiv_cs2019_graph(args: argparse.Namespace, allow_download: bool = False) -> GraphData:
+    """The arXiv computer-science citation graph of rtt.datasets.arxiv_cs2019."""
+    from ..datasets import DatasetError, arxiv_cs2019
+    options = json.loads(getattr(args, "dataset_options", None) or "{}")
+    try:
+        bundle = arxiv_cs2019.load(args.dataset_root, options, allow_download)
+    except DatasetError as error:
+        raise _api.RTTFailure("PREREQUISITE", str(error))
+    u, v = _undirected_unique(bundle.edge_index[0], bundle.edge_index[1], bundle.n)
+    return GraphData(name="arxiv-cs2019", x=bundle.x, y=bundle.y, year=bundle.year, und_u=u, und_v=v,
+                     num_classes=bundle.num_classes, split=bundle.splits, source=bundle.metadata["source"],
+                     feature_note=f"title TF-IDF directions; {json.dumps(bundle.metadata['construction'], sort_keys=True)}")
+
+
 def load_graph(args: argparse.Namespace, allow_download: bool = False) -> GraphData:
-    """Resolution order: RTT npz cache -> OGB raw loader -> legacy graph.pt."""
-    if getattr(args, "dataset_name", "ogbn-arxiv") != "ogbn-arxiv":
-        raise _api.RTTFailure("PREREQUISITE", "This runner implements ogbn-arxiv; other datasets need their own protocol")
+    """Resolution order for ogbn-arxiv: RTT npz cache -> OGB raw loader -> legacy graph.pt.
+    'arxiv-cs2019' is built from, or cached beside, the release files in dataset_root."""
+    name = getattr(args, "dataset_name", "ogbn-arxiv")
+    if name not in NATIVE_DATASETS:
+        raise _api.RTTFailure("PREREQUISITE", f"This runner implements {', '.join(NATIVE_DATASETS)}; other datasets need "
+                                              "publication years and their own protocol")
     kind = getattr(args, "dataset_kind", "cached")
+    if kind != "synthetic" and name == "arxiv-cs2019":
+        return arxiv_cs2019_graph(args, allow_download)
     if kind == "synthetic":
         return synthetic_graph(n=int(getattr(args, "synthetic_nodes", 1600)),
                                num_classes=int(getattr(args, "synthetic_classes", 6)),
@@ -324,14 +347,15 @@ def make_data_roles(g: GraphData, cfg: _api.RTTConfig, seed: int = 20260926) -> 
     calib18 = np.sort(p18[n_t:n_t + n_c])
     select18 = np.sort(p18[n_t + n_c:])
     test = np.sort(g.split["test"])
-    y19 = test[year[test] == 2019]
-    y20 = test[year[test] >= 2020]
+    # Pool names keep the ogbn-arxiv years; cfg.audit_year and cfg.transfer_year set the actual ones.
+    y19 = test[year[test] == cfg.audit_year]
+    y20 = test[year[test] >= cfg.transfer_year]
     if len(y19) == 0 and len(y20) == 0:
         raise _api.RTTFailure("PREREQUISITE", "no test-period nodes for audit pools")
     p19 = rng.permutation(y19)
     n_res = min(int(cfg.reserved_nodes), len(p19) // 3)
     if n_res < cfg.reserved_nodes:
-        notes.append(f"reserved node set reduced from {cfg.reserved_nodes} to {n_res} (2019 cohort size {len(p19)})")
+        notes.append(f"reserved node set reduced from {cfg.reserved_nodes} to {n_res} ({cfg.audit_year} cohort size {len(p19)})")
     reserved = np.sort(p19[:n_res])
     rest = p19[n_res:]
     half = len(rest) // 2

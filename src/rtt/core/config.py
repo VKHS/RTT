@@ -58,11 +58,17 @@ class RTTConfig:
     rho_x: float = 1e-6                 # physical regulariser
     spectral_rank: int = 8
     spectral_rank_tight: int = 32
+    spectral_bound: str = "eig"         # Lemma 1 eigenvalue: 'eig', or 'power' (repeated squaring, slightly larger)
     Pi_max: float = 20.0                # admissibility cap on contract growth
     growth_quantile: float = 0.95       # growth proxy percentile
     growth_calls: int = 64              # replay calls used for the seeded growth proxy
     n_r: int = 512                      # calibration episodes per depth
     probes_per_sign: int = 16
+    field_basis: str = "adjoint"        # slope field: 'adjoint' (incumbent's backward recursion) or 'hops' (P^T only)
+    adjoint_refresh: int = 8            # contract depths served by one backward recursion
+    posterior_inputs: str = "state"     # posterior head reads the 'state' (as the corrector does) or its 'lens' only
+    proposal_kind: str = "bank"         # 'bank' (manuscript: bank prior + signed attention) or residual 'adapter'
+    adapter_hidden: int = 128
     bank_size: int = 16
     att_dim: int = 32
     head_hidden: int = 128
@@ -87,6 +93,9 @@ class RTTConfig:
     abs_inflation64: float = 1e-15
     f32_tanh_ulps: float = 4.0
     f32_exp_ulps: float = 4.0
+    reference_dtype: str = "float64"     # arithmetic of the reference continuation past the shared state
+    budget_reserve: float = 0.01         # share of H+ kept for the checker's numerical allowances
+    min_descent: float = 1e-6            # nats: a step predicted to gain less is not executed
 
     # --- registered perturbation generator (Sec. 4.1) ---
     degree_quantile: float = 0.25
@@ -96,14 +105,26 @@ class RTTConfig:
     edge_dropout: float = 0.3
     stress_fraction: float = 0.3
     stale_year_cutoff: int = 2018        # 'real cache' = historical states on the <=2018 snapshot
+    audit_year: int = 2019               # test year split into development, final-audit and reserved pools
+    transfer_year: int = 2020            # first year of the separate transfer cohort
 
     # --- phase-2 training and replay ---
     proposal_episodes: int = 3072
     head_episodes: int = 6144
+    joint_episodes: int = 0              # > 0: phase two then trains proposal and heads through the executed gate
+    lr_joint: float = 5e-4               # proposal step size of that joint phase
     lr_heads: float = 1e-3
     lr_proposal: float = 5e-4
+    proposal_price_weight: float = 0.0   # weight of the raw update's one-sided price S+ in its training loss
+    proposal_depths: Tuple[int, ...] = ()    # depths of the raw update and its warm start (empty: every open depth)
+    proposal_raw_weight: float = 1.0     # weight of each candidate in the raw update; cap/M = 0.5 stays in the hull
+    proposal_price_target: float = 0.0   # > 0: that weight becomes a dual variable that holds S+ at this value
+    proposal_dual_step: float = 0.005    # ascent step of that dual variable
+    proposal_scale_lr: float = 10.0      # step-size multiple of the proposal's per-depth log-scales
     wd_heads: float = 1e-5
     corrector_hops: Tuple[int, ...] = (2, 4, 8)
+    corrector_episodes: int = 0          # training calls of every corrector (0: head_episodes)
+    primary_corrector: str = "corr_2hop_rows"   # the strongest one-pass corrector on development calls
     ft_lr: float = 2e-4
     placement_episodes: int = 2048
     cap_max: float = 1.0
@@ -122,14 +143,21 @@ class RTTConfig:
     node_inspect: int = 4096
     min_certified_mean: float = 3.0e-3
     min_certified_mean_tol: float = 1.5e-3
+    release_accuracy_drop: float = 0.1   # percentage points: a larger call-level drop is an auxiliary event
+    release_flip_fraction: float = 0.01  # a larger share of negative flips in a call is an auxiliary event
     frontier_grid: int = 48
     diag_exact_depth_calls: int = 256
     checker_planted_violations: int = 10000
+    checker_hp_certificates: int = 20    # certificates re-evaluated in 50-digit arithmetic
     call_sizes: Tuple[int, ...] = (64, 256, 1024, 4096)
+    members: Tuple[str, ...] = ("all",)    # library members of this suite, in the library's fixed order
+    swaps: Tuple[str, ...] = ("all",)      # one-swap variants calibrated and audited by this suite
+    swap_calls: int = 0                    # first mixture calls on which the swaps are audited (0: every call)
     row_budgets: Tuple[float, ...] = (0.25, 0.5, 1.0, 2.0, float("inf"))
     budget_sweep_multipliers: Tuple[float, ...] = (1.0, 2.5, 5.0, 10.0, 25.0, 50.0, 100.0)
     planted_gammas: Tuple[float, ...] = (0.0, 0.1, 0.2, 0.3, 0.4, 0.5)
     planted_fraction: float = 0.3
+    planted_head_episodes: int = 0       # head training under each planted label law (0: head_episodes / 8)
 
     # --- bookkeeping ---
     seed: int = 1
@@ -151,6 +179,27 @@ class RTTConfig:
     def to_dict(self) -> dict:
         d = dataclasses.asdict(self)
         return d
+
+
+# Behaviour of the first release, for fields that its stored configurations do not
+# contain. A suite is always reloaded with the arithmetic and the basis it was run with.
+FIRST_RELEASE_DEFAULTS = {"spectral_bound": "eig", "field_basis": "hops", "adjoint_refresh": 8,
+                          "proposal_kind": "bank", "proposal_depths": (), "proposal_raw_weight": 1.0,
+                          "proposal_price_weight": 0.0, "proposal_price_target": 0.0,
+                          "proposal_scale_lr": 1.0, "joint_episodes": 0,
+                          "audit_year": 2019, "transfer_year": 2020,
+                          "reference_dtype": "float32", "budget_reserve": 0.0, "min_descent": 0.0,
+                          "posterior_inputs": "lens", "members": ("all",), "swaps": ("all",), "swap_calls": 0,
+                          "corrector_episodes": 0, "primary_corrector": "corr_2hop_rows"}
+
+
+def restored_config(values: dict) -> RTTConfig:
+    """The configuration that a suite manifest describes."""
+    cfg = RTTConfig()
+    for name, value in {**FIRST_RELEASE_DEFAULTS, **values}.items():
+        if hasattr(cfg, name):
+            setattr(cfg, name, tuple(value) if isinstance(getattr(cfg, name), tuple) else value)
+    return cfg
 
 
 def scaled_config(scale: str, base: Optional[RTTConfig] = None) -> RTTConfig:
@@ -204,6 +253,7 @@ def scaled_config(scale: str, base: Optional[RTTConfig] = None) -> RTTConfig:
         cfg.node_inspect = 96
         cfg.diag_exact_depth_calls = 4
         cfg.checker_planted_violations = 200
+        cfg.checker_hp_certificates = 8
         cfg.call_sizes = (32, 96)
         cfg.frontier_grid = 24
         cfg.gauge_angles = 32
@@ -246,6 +296,8 @@ def config_from_args(args) -> RTTConfig:
         raise _api.RTTFailure("PREREQUISITE", "Require T>0, 0<=open_first<T and 1<=b_window<=T")
     if cfg.K_roles != 8 or cfg.M_cand != 2:
         raise _api.RTTFailure("PREREQUISITE", "The native role/candidate construction requires K_roles=8, M_cand=2")
+    if not cfg.stale_year_cutoff < cfg.audit_year < cfg.transfer_year:
+        raise _api.RTTFailure("PREREQUISITE", "Require stale_year_cutoff < audit_year < transfer_year")
     if not (0 <= cfg.alpha <= 1 and 0 <= cfg.tau <= 1 and 0 < cfg.omega < 1):
         raise _api.RTTFailure("PREREQUISITE", "Invalid diffusion coefficients or safety factor")
     if not (cfg.H_plus >= 0 and cfg.H_row > 0 and cfg.rho_x > 0 and cfg.rho_D >= 0):
@@ -256,6 +308,37 @@ def config_from_args(args) -> RTTConfig:
     for name in ("delta", "delta_cov", "p_star"):
         if not 0 < getattr(cfg, name) < 1:
             raise _api.RTTFailure("PREREQUISITE", f"{name} must be in (0,1)")
+    if cfg.spectral_bound not in ("eig", "power"):
+        raise _api.RTTFailure("PREREQUISITE", "spectral_bound must be 'eig' or 'power'")
+    if cfg.field_basis not in ("adjoint", "hops") or cfg.adjoint_refresh < 1 or cfg.proposal_price_weight < 0:
+        raise _api.RTTFailure("PREREQUISITE", "Invalid field basis, refresh interval or proposal price weight")
+    if cfg.proposal_kind not in ("bank", "adapter") or cfg.adapter_hidden < 1:
+        raise _api.RTTFailure("PREREQUISITE", "proposal_kind must be 'bank' or 'adapter' with adapter_hidden >= 1")
+    if not 0 < cfg.proposal_raw_weight <= 1:
+        raise _api.RTTFailure("PREREQUISITE", "proposal_raw_weight must lie in (0, 1]")
+    if not set(cfg.proposal_depths) <= set(cfg.open_depths()):
+        raise _api.RTTFailure("PREREQUISITE", "proposal_depths must be open depths")
+    if not (cfg.proposal_scale_lr > 0 and cfg.proposal_dual_step > 0 and cfg.proposal_price_target >= 0):
+        raise _api.RTTFailure("PREREQUISITE", "Invalid proposal step sizes or price target")
+    names = {m.name for m in default_library()}
+    if set(cfg.members) - names - {"all"} or not ({"all", "m4_25zeta"} & set(cfg.members)):
+        raise _api.RTTFailure("PREREQUISITE", f"members must be 'all' or a subset of {sorted(names)} with m4_25zeta, "
+                                              "the reporting member")
+    if set(cfg.swaps) - set(_api.SWAPS) - {"all"} or cfg.swap_calls < 0:
+        raise _api.RTTFailure("PREREQUISITE", f"swaps must be 'all' or a subset of {sorted(_api.SWAPS)}, and "
+                                              "swap_calls nonnegative")
+    if not (cfg.release_accuracy_drop > 0 and 0 < cfg.release_flip_fraction < 1 and cfg.checker_hp_certificates >= 1):
+        raise _api.RTTFailure("PREREQUISITE", "Invalid auxiliary release thresholds or number of 50-digit checks")
+    if cfg.primary_corrector not in {name for name, _, _ in _api.CORRECTOR_SPECS} or cfg.corrector_episodes < 0:
+        raise _api.RTTFailure("PREREQUISITE", "Unknown primary_corrector or negative corrector_episodes")
+    if cfg.joint_episodes < 0 or not cfg.lr_joint > 0:
+        raise _api.RTTFailure("PREREQUISITE", "Require joint_episodes >= 0 and lr_joint > 0")
+    if cfg.posterior_inputs not in ("state", "lens"):
+        raise _api.RTTFailure("PREREQUISITE", "posterior_inputs must be 'state' or 'lens'")
+    if cfg.reference_dtype not in ("float32", "float64"):
+        raise _api.RTTFailure("PREREQUISITE", "reference_dtype must be 'float32' or 'float64'")
+    if not (0 <= cfg.budget_reserve < 1 and cfg.min_descent >= 0):
+        raise _api.RTTFailure("PREREQUISITE", "Require 0 <= budget_reserve < 1 and min_descent >= 0")
     if cfg.activation not in ("tanh", "identity"):
         raise _api.RTTFailure("PREREQUISITE", "Only tanh and the declared linear ablation are implemented")
     return cfg
@@ -291,6 +374,11 @@ def default_library() -> List[MemberSpec]:
     ]
 
 
+def registered_library(cfg: RTTConfig) -> List[MemberSpec]:
+    """The members that this suite declared, in the fixed order of the library."""
+    return [m for m in default_library() if "all" in cfg.members or m.name in cfg.members]
+
+
 # ----------------------------------------------------------------------------
 # Implementation choices where the manuscript leaves a detail unspecified.
 # Emitted with every run so that the recreation is auditable.
@@ -313,11 +401,15 @@ IMPLEMENTATION_CHOICES: List[Dict[str, str]] = [{'id': 'IC01',
  {'id': 'IC04',
   'topic': 'field head',
   'manuscript': 'field head g-hat_l on the executed support',
-  'choice': 'A state-local field g_hat = sum_{h=0}^2 beta_h (P^T)^h E0 + beta_s (Lambda_provisional/Gamma) '
-            'E_self. E0=w*(p_lens-posterior)*A_eff^T on scored rows; E_self is the residual on support rows. '
-            'Four softplus coefficient heads read current-state/support-function features. No incumbent '
-            'endpoint or reference-trajectory adjoint is a deployment input. Trained with full reference-tail '
-            'slope targets.'},
+  'choice': 'g_hat = beta_0 G_l with a softplus coefficient head. '
+            'G_l is the learned residual w*(p_lens-posterior)*A_eff^T on scored rows, taken back through '
+            "T-l-1 steps of the incumbent's own backward recursion with the current depth's activation "
+            'derivatives standing in for the later ones (field_basis=adjoint). One recursion serves up to '
+            'adjoint_refresh contract depths; window depths recompute it in at most three steps. '
+            'field_basis=hops keeps the earlier basis sum_{h=0}^2 beta_h (P^T)^h E0 + beta_s '
+            '(Lambda_provisional/Gamma) E_self. No incumbent endpoint or '
+            'reference-trajectory adjoint is a deployment input. Trained with full reference-tail slope '
+            'targets.'},
  {'id': 'IC05',
   'topic': 'covariance head',
   'manuscript': 'block-diagonal covariance head Sigma-hat_x',
@@ -351,6 +443,23 @@ IMPLEMENTATION_CHOICES: List[Dict[str, str]] = [{'id': 'IC01',
             'eigensolver and tanh/JVP error assumptions are not universally proved. CERTIFICATE_STATUS '
             'accompanies outputs. Tests establish only tested-instance behavior, not universal floating-point '
             'soundness.'},
+ {'id': 'IC21',
+  'topic': 'reference arithmetic and accumulation lengths',
+  'manuscript': "allowance for the forward error of the incumbent's own float32 continuation, with factors "
+                'gamma_m for the relevant accumulation length m',
+  'choice': 'The accumulation length of a row is its own number of stored neighbours plus d + 2. By default '
+            '(reference_dtype=float64) the reference continuation is evaluated in float64 from the last state '
+            'it shares with the executed pass, in the fallback as well as in the evaluation, so its worst-case '
+            'error is negligible. reference_dtype=float32 keeps the manuscript reference; its worst-case '
+            'allowance grows with the largest accumulation lengths and with the contracts, and can exceed the '
+            'whole budget although the actual float32 error is around 1e-6.'},
+ {'id': 'IC22',
+  'topic': 'steps below numerical resolution',
+  'manuscript': 'not stated',
+  'choice': 'A step whose robust predicted decrease is below min_descent (1e-6 nats) is not executed: its '
+            'displacement is comparable to the float32 rounding of the state it is added to, and the '
+            'recomputed descent predicate would then decide on rounding noise. The executor spends at most '
+            '(1 - budget_reserve) H+, which leaves room for the checker\'s own allowances.'},
  {'id': 'IC10',
   'topic': 'perturbation generator',
   'manuscript': 'clean, degree-shift, real-cache, feature-noise, edge-dropout; severe stress rewrites 30% of '
@@ -362,10 +471,23 @@ IMPLEMENTATION_CHOICES: List[Dict[str, str]] = [{'id': 'IC01',
  {'id': 'IC11',
   'topic': 'proposal training',
   'manuscript': 'phase two trains the proposal through the executed gate',
-  'choice': 'Native proposal warm-start: raw norm-trimmed update minimizes training-label CE. Heads are then '
+  'choice': 'Native proposal warm-start: raw norm-trimmed update minimizes training-label CE, '
+            'plus proposal_price_weight times its exact one-sided price S+ against the incumbent. With '
+            'proposal_price_target > 0 the weight is a dual variable, raised while S+ exceeds the target, so the '
+            'raw update is trained at the budget at which it will be served. proposal_depths restricts the raw '
+            'update and its warm start to the listed depths, for example to the last one, where admission has an '
+            'exact price and spends most of its budget. With proposal_raw_weight = 1 both candidates are added in '
+            'full, as in the manuscript, although admission allows only combinations with sum_m t_m <= cap; at '
+            'cap/M the raw update is the centre of that hull, so admission can execute it unchanged. The per-depth '
+            'log-scales take steps proposal_scale_lr times larger, because Adam moves a log-scale by at most '
+            'about its step size and the scales start at 0.05. Heads are then '
             'fitted on trajectories generated by the current executed gate with true reference-tail slope '
-            'supervision. This staged optimization is executable but is not the joint implicit-KKT training in '
-            'Appendix B; no equivalence of learned weights or reported gains is claimed.'},
+            'supervision. With joint_episodes > 0 phase two continues on proposal and heads together: every '
+            'episode is executed by the gate, then replayed differentiably with the solver output, node weights '
+            'and row allowances held fixed, and the proposal descends the CE of the replayed prediction plus its '
+            'price. Holding the solver output fixed replaces the implicit differentiation of Appendix B, so no '
+            'equivalence of learned weights or reported gains is claimed. The raw comparators keep the '
+            'warm-started proposal.'},
  {'id': 'IC12',
   'topic': 'external proposals',
   'manuscript': 'GPR-GNN, Co-GNN, AMP, GTrans, Matcha, TSA, STEM, retrained incumbent, LoRA-16',
@@ -380,9 +502,11 @@ IMPLEMENTATION_CHOICES: List[Dict[str, str]] = [{'id': 'IC01',
  {'id': 'IC15',
   'topic': 'posterior head',
   'manuscript': "posterior head p-hat_B estimates p^B for the field's inputs",
-  'choice': 'A per-depth posterior softmax(log lens + MLP(current-state/support features)) feeds the '
-            'state-local field. It is trained using fitting-label CE. The deployment path does not compute a '
-            'second full incumbent trajectory.'},
+  'choice': 'A per-depth posterior softmax(log lens + MLP(features)) feeds the state-local field. Besides the '
+            'row and support-function features it reads the executed state, its one-hop mean and two hops of the '
+            'logit lens (posterior_inputs=state), the same state information that the strongest one-pass '
+            'corrector reads; posterior_inputs=lens restores the logit-lens summaries alone. It is trained using '
+            'fitting-label CE. The deployment path does not compute a second full incumbent trajectory.'},
  {'id': 'IC16',
   'topic': 'growth proxy Pi-hat_l',
   'manuscript': '95th percentile over rows and development calls of the ratio of terminal to depth-l '

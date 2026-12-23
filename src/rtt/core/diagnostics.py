@@ -18,8 +18,8 @@ from . import api as _api
 # ============================================================================
 
 def _exact_endpoint(system: _api.RTTSystem, ctx: _api.CallContext, logits_T_q) -> Tuple[float, Any]:
-    """Offline second rollout: exact one-sided damage of the served float32 logits
-    against the float32 incumbent: S+ = sum_i w_i D_inf(p^r_i || p^s_i)."""
+    """Offline second rollout: exact one-sided damage of the served logits against
+    the reference that a fallback serves: S+ = sum_i w_i D_inf(p^r_i || p^s_i)."""
     lr = _api.logp_from_logits(ctx.inc_logits[ctx.q_idx])
     ls = _api.logp_from_logits(logits_T_q)
     rows = (lr - ls).max(1).values
@@ -39,7 +39,8 @@ def crafted_execution(system: _api.RTTSystem, ctx: _api.CallContext, depth: int,
     rec = _api.DepthRecord(depth=depth, kind=system.cfg.depth_kind(depth))
     rec.t = np.ones((system.cfg.K_roles, 1))
     return _api.ExecResult(policy="crafted", kind=kind, states=states, steps={depth: v}, records={depth: rec},
-                      l0=depth, logits_T=inc.logits(H), B_left=0.0, time_s=0.0, start_depth=depth)
+                      l0=depth, logits_T=inc.logits(H), B_left=0.0, time_s=0.0,
+                      start_depth=system.certificate_depth(depth), first_open=depth)
 
 
 def planted_violation_test(system: _api.RTTSystem, checker: _api.Checker, env: _api.BaseEnv, cfg: _api.RTTConfig, n_traj: int,
@@ -84,12 +85,13 @@ def planted_violation_test(system: _api.RTTSystem, checker: _api.Checker, env: _
             "passed": bool(rejected == tested and row_rejected == row_tested)}
 
 
-def high_precision_reevaluation(seed: int = 3, n_cert: int = 20, digits: int = 50) -> dict:
+def high_precision_reevaluation(seed: int = 3, n_cert: int = 20, digits: int = 50,
+                                reference_dtype: str = "float64") -> dict:
     """Compare toy certificates with independent high-precision endpoint losses.
 
     The mathematical charge starts at the *shared float32 prefix*, as does the
     checker. The final damage and row bounds are separately checked against the
-    two actually emitted float32 logits. No comparison tolerance is used. These
+    logits that the reference and the executed pass actually emit. No comparison tolerance is used. These
     finite endpoint checks do not constitute an interval-arithmetic proof.
     """
     import decimal
@@ -104,6 +106,7 @@ def high_precision_reevaluation(seed: int = 3, n_cert: int = 20, digits: int = 5
     cfg.enc_hidden = 6
     cfg.spectral_rank = 3
     cfg.spectral_rank_tight = 5
+    cfg.reference_dtype = reference_dtype
     dev = torch.device("cpu")
     rng = np.random.default_rng(_api.stable_seed("hp", seed))
     n, Fdim, C = 24, 4, 3
@@ -188,9 +191,9 @@ def high_precision_reevaluation(seed: int = 3, n_cert: int = 20, digits: int = 5
             ideal_damage = sum(w * value for w, value in zip(weights, ideal_rows))
             charge_gap = D(cert.charge_total) - ideal_damage
 
-            # The release predicate includes incumbent float32 continuation and
-            # head allowances. Check that final claim against actual emitted
-            # logits, independently of the mathematical-tail comparison above.
+            # The release predicate includes the allowances of the evaluated
+            # reference continuation and of the two heads. Check that final claim
+            # against the emitted logits, apart from the ideal-tail comparison above.
             served_rows = [row_damage([D(v) for v in ctx.inc_logits[i].tolist()],
                                       [D(v) for v in res.logits_T[i].tolist()]) for i in q]
             served_damage = sum(w * value for w, value in zip(weights, served_rows))
@@ -224,7 +227,7 @@ def high_precision_reevaluation(seed: int = 3, n_cert: int = 20, digits: int = 5
             "min_damage_bound_minus_served_damage": min_damage,
             "min_row_bound_minus_served_row_damage": min_row,
             "legacy_origin_reference_below_count": sum(c["legacy_origin_reference_gap"] < 0 for c in cases),
-            "reference": "shared_float32_prefix_for_charges_and_actual_float32_logits_for_release",
+            "reference": f"shared_float32_prefix_for_charges_and_emitted_{cfg.reference_dtype}_continuation_for_release",
             "comparison_tolerance": 0.0, "cases": cases, "passed": failed == 0}
 
 

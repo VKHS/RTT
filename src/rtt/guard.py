@@ -1,0 +1,187 @@
+"""Ship a model update without risking the predictions you already trust.
+
+Give :func:`serve` the class probabilities of the model you run today and of the
+update you would like to use. It returns probabilities that follow the update as
+far as two budgets allow:
+
+* **row budget** ``h``: no class of any row falls below ``exp(-h)`` times its
+  current probability, so no single prediction can lose more than ``h`` nats;
+* **call budget** ``H``: the average loss of the call cannot rise by more than
+  ``H`` nats, whatever the true labels turn out to be.
+
+Both hold for every update, including a broken one. No labels are needed.
+
+>>> import numpy as np
+>>> from rtt import guard
+>>> today = np.array([[0.70, 0.20, 0.10], [0.05, 0.90, 0.05]])
+>>> update = np.array([[0.10, 0.85, 0.05], [0.05, 0.92, 0.03]])
+>>> served = guard.serve(today, update, call_budget=0.10, row_budget=0.5)
+>>> bool((served.probs >= np.exp(-0.5) * today - 1e-12).all())
+True
+>>> served.worst_case_loss_increase <= 0.10
+True
+
+:func:`audit` turns the measured losses of independent calls into a regression-rate
+bound and a lower bound on the mean gain.
+
+This is the output-space rule of the paper (Proposition 1(iv) and Theorem 2(i)).
+It needs both predictions. The engine in ``rtt.core`` applies the same budgets
+inside a network, where an admitted update needs no second rollout.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+import math
+from typing import Any
+
+import numpy as np
+import torch
+
+from .frontier import continuous_floor_frontier
+
+__all__ = ["Audit", "Served", "audit", "floor", "serve"]
+_TINY = 1e-300
+
+
+@dataclass(frozen=True)
+class Served:
+    """Outcome of one guarded call."""
+
+    probs: Any                         # probabilities to serve, in the type of the inputs
+    fallback: bool                     # True when the current model was served unchanged
+    reason: str                        # why, when fallback is True
+    worst_case_loss_increase: float    # recomputed from the served output; at most the call budget
+    row_damage: np.ndarray             # worst-case loss increase of each row; at most the row budget
+    row_budget: np.ndarray             # budget allocated to each row
+
+    def __repr__(self) -> str:
+        state = f"fallback ({self.reason})" if self.fallback else "update admitted"
+        return (f"Served({state}, worst-case loss increase {self.worst_case_loss_increase:.4g} nats, "
+                f"largest row {float(self.row_damage.max()):.4g} nats)")
+
+
+@dataclass(frozen=True)
+class Audit:
+    """Statistical summary of a frozen policy on independent calls."""
+
+    calls: int
+    regressions: int                   # calls whose loss rose by more than the tolerance
+    regression_rate_upper: float       # one-sided Clopper-Pearson bound
+    mean_gain: float
+    mean_gain_lower: float             # betting lower confidence bound; uses only loss change <= call budget
+    level: float
+
+    def __repr__(self) -> str:
+        return (f"Audit({self.calls} calls, {self.regressions} regressions, rate <= {self.regression_rate_upper:.2%}, "
+                f"mean gain {self.mean_gain:.4g} (>= {self.mean_gain_lower:.4g}) nats, each at {1 - self.level:.0%})")
+
+
+def _probabilities(value, logits: bool) -> torch.Tensor:
+    x = torch.as_tensor(value).detach().to(torch.float64)
+    if x.ndim != 2 or x.shape[0] < 1 or x.shape[1] < 2:
+        raise ValueError("expected a [rows, classes] array with at least two classes")
+    return torch.softmax(x, 1) if logits else x
+
+
+def _valid(p: torch.Tensor) -> bool:
+    return bool(torch.isfinite(p).all()) and bool((p >= 0).all()) and bool(((p.sum(1) - 1).abs() <= 1e-4).all())
+
+
+def _like(p: torch.Tensor, template):
+    if isinstance(template, torch.Tensor):
+        dtype = template.dtype if template.dtype.is_floating_point else torch.float64
+        return p.to(device=template.device, dtype=dtype)
+    return p.cpu().numpy()
+
+
+def _row_damage(reference: torch.Tensor, served: torch.Tensor) -> torch.Tensor:
+    """Largest possible loss increase of each row: max over classes of log(reference / served)."""
+    return (torch.log(reference.clamp_min(_TINY)) - torch.log(served.clamp_min(_TINY))).max(1).values.clamp_min(0)
+
+
+def floor(reference, row_budget: float):
+    """Smallest probability each class may be served with under a row budget."""
+    return math.exp(-row_budget) * reference
+
+
+def serve(reference, update, *, call_budget: float = 0.05, row_budget: float = 1.0,
+          weights=None, logits: bool = False) -> Served:
+    """Follow ``update`` as far as the budgets allow, starting from ``reference``.
+
+    Args:
+        reference: ``[rows, classes]`` probabilities of the model in production.
+        update: probabilities of the proposed update, for the same rows.
+        call_budget: largest possible increase of the call's mean loss, in nats.
+        row_budget: largest possible loss increase of any single row, in nats.
+        weights: nonnegative row weights that sum to one; uniform by default.
+        logits: set when both inputs are logits.
+
+    The call budget goes where the update claims the largest gain per nat of risk
+    (water-filling), and each row receives the closest distribution to the update
+    that respects its floor. An update with NaN, infinite, negative or
+    unnormalised rows is rejected for the whole call. NumPy arrays and torch
+    tensors are accepted; the result has the type of ``reference``. Values are
+    float64 computations checked after the fact, not a floating-point proof.
+    """
+    if not (math.isfinite(call_budget) and call_budget >= 0 and row_budget >= 0):
+        raise ValueError("budgets must be nonnegative and the call budget finite")
+    p_ref = _probabilities(reference, logits)
+    p_new = _probabilities(update, logits).to(p_ref.device)
+    if p_ref.shape != p_new.shape:
+        raise ValueError(f"reference has shape {tuple(p_ref.shape)}, update has {tuple(p_new.shape)}")
+    if not _valid(p_ref):
+        raise ValueError("the reference must hold finite, normalised probabilities")
+    n = p_ref.shape[0]
+    if weights is None:
+        w = torch.full((n,), 1.0 / n, dtype=torch.float64, device=p_ref.device)
+    else:
+        w = torch.as_tensor(weights, dtype=torch.float64, device=p_ref.device)
+        if w.shape != (n,) or not bool(torch.isfinite(w).all()) or bool((w < 0).any()) or abs(float(w.sum()) - 1) > 1e-5:
+            raise ValueError("weights must be nonnegative, one per row, and sum to one")
+
+    def fall_back(reason: str) -> Served:
+        zeros = np.zeros(n)
+        return Served(_like(p_ref, reference), True, reason, 0.0, zeros, zeros)
+
+    if not _valid(p_new):
+        return fall_back("the update is not a finite, normalised distribution")
+    # Rounding the output to the caller's type moves each log-probability by up to half an ulp.
+    single = isinstance(reference, torch.Tensor) and reference.dtype not in (torch.float64, torch.int64, torch.int32)
+    margin = 2 * torch.finfo(reference.dtype).eps if single else 1e-12
+    if call_budget <= 2 * margin or row_budget <= 2 * margin:
+        return fall_back("no budget to spend")
+    safe = p_ref.clamp_min(_TINY)
+    try:
+        h, probs, _, _ = continuous_floor_frontier(p_new, safe / safe.sum(1, keepdim=True), w,
+                                                   call_budget * (1 - 1e-9) - margin, row_budget - margin)
+    except (FloatingPointError, ValueError) as error:
+        return fall_back(f"allocation failed: {error}")
+    # Classes below single-precision range keep their current probability: no damage, no visible mass.
+    probs = torch.where(p_ref < 1e-30, torch.maximum(probs, p_ref), probs)
+    # Release only what a separate computation of the damage confirms.
+    out = _like(probs, reference)
+    damage = _row_damage(p_ref, torch.as_tensor(out, dtype=torch.float64, device=p_ref.device))
+    total = float(w @ damage)
+    if not (math.isfinite(total) and total <= call_budget and float(damage.max()) <= row_budget):
+        return fall_back("the served output did not pass the budget check")
+    return Served(out, False, "", total, damage.cpu().numpy(), h.cpu().numpy())
+
+
+def audit(reference_loss, served_loss, *, call_budget: float, tolerance: float, level: float = 0.05) -> Audit:
+    """Bounds from the mean losses of independent calls served by one frozen policy.
+
+    ``tolerance`` is the loss increase above which a call counts as a regression.
+    Fix the policy, the tolerance and the level before looking at these calls. The
+    two bounds hold separately, each with probability at least ``1 - level``.
+    """
+    from .core.statistics import betting_ucb, clopper_pearson_upper
+
+    before, after = np.asarray(reference_loss, dtype=np.float64), np.asarray(served_loss, dtype=np.float64)
+    if before.ndim != 1 or before.shape != after.shape or not len(before):
+        raise ValueError("expected two equally long one-dimensional arrays of per-call losses")
+    if not (np.isfinite(before).all() and np.isfinite(after).all()):
+        raise ValueError("a missing or failed call cannot be dropped from an audit")
+    change = after - before
+    regressions = int((change > tolerance).sum())
+    return Audit(len(change), regressions, clopper_pearson_upper(regressions, len(change), level),
+                 float(-change.mean()), float(-betting_ucb(change, call_budget, level)), level)
