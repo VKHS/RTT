@@ -122,6 +122,20 @@ def test_rows_that_share_no_budget_are_solved_like_a_call(dtype):
             assert alone.row_damage.max() <= budget and alone.worst_case_loss_increase <= budget
 
 
+def test_tensors_on_an_apple_gpu():
+    if not torch.backends.mps.is_available():
+        pytest.skip("needs an Apple GPU")
+    try:
+        today, new = (torch.softmax(torch.tensor(x, device="mps"), 1) for x in ([[2.0, 0.0, 1.0]], [[0.0, 5.0, 1.0]]))
+    except RuntimeError as error:
+        pytest.skip(f"the GPU of this machine cannot be used: {error}")
+    served = guard.serve(today, new, call_budget=0.1, row_budget=0.1)
+    scores = guard.NextToken(lambda ids: torch.log(today), budget=0.1)(None, torch.log(new))
+    assert served.probs.device.type == scores.device.type == "mps" and not served.fallback
+    expected = guard.serve(today.cpu(), new.cpu(), call_budget=0.1, row_budget=0.1).probs
+    assert torch.allclose(served.probs.cpu(), expected, atol=1e-6) and torch.allclose(scores.exp().cpu(), expected, atol=1e-5)
+
+
 def test_every_next_token_of_a_language_model_keeps_its_floor():
     generator = torch.Generator().manual_seed(2)
     today, new = (3 * torch.randn(50, 50, generator=generator) for _ in range(2))   # the next token depends on the last one

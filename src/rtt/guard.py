@@ -79,7 +79,8 @@ class Audit:
 
 
 def _probabilities(value, logits: bool) -> torch.Tensor:
-    x = torch.as_tensor(value).detach().to(torch.float64)
+    x = torch.as_tensor(value).detach()
+    x = (x.cpu() if x.device.type == "mps" else x).to(torch.float64)          # Apple GPUs have no float64
     if x.ndim != 2 or x.shape[0] < 1 or x.shape[1] < 2:
         raise ValueError("expected a [rows, classes] array with at least two classes")
     return torch.softmax(x, 1) if logits else x
@@ -93,7 +94,7 @@ def _like(p: torch.Tensor, template):
     """``p`` in the type of the caller's arrays; half precision is too coarse for a floor and becomes float32."""
     if isinstance(template, torch.Tensor):
         single = template.dtype.is_floating_point and template.dtype != torch.float64
-        return p.to(device=template.device, dtype=torch.float32 if single else torch.float64)
+        return p.to(torch.float32 if single else torch.float64).to(template.device)
     return p.cpu().numpy()
 
 
@@ -205,7 +206,8 @@ class NextToken:
 
     ``today`` is a model whose output has ``logits``, or a function from token numbers
     ``[rows, length]`` to logits. It reads the whole text again for every token; a
-    function that keeps a cache saves this time.
+    function that keeps a cache saves this time. Several texts at once must have the
+    same length, since padding is not hidden from ``today``.
     """
 
     def __init__(self, today, *, budget: float = 0.1):
@@ -216,8 +218,9 @@ class NextToken:
             before = self.today(input_ids)
         before = getattr(before, "logits", before)
         before = before[:, -1] if before.ndim == 3 else before
-        served = serve(before.double(), scores.double(), call_budget=self.budget, row_budget=self.budget, logits=True)
-        return torch.log(served.probs).to(scores)
+        before, after = (_probabilities(x, True) for x in (before, scores))
+        served = serve(before, after, call_budget=self.budget, row_budget=self.budget)
+        return torch.log(served.probs).to(scores.dtype).to(scores.device)
 
 
 def audit(reference_loss, served_loss, *, call_budget: float, tolerance: float, level: float = 0.05) -> Audit:

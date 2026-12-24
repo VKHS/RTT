@@ -197,6 +197,57 @@ def test_front_page_quotes_the_study_of_updates_correctly(updates):
     assert next(call for (call, _), value in zip(study["budgets"], forest) if value > 0.9 * change["fashion_mnist", "stronger", "update"]) == 4 * study["budgets"][study["main"]][0]
 
 
+# --------------------------------------------------------------------------
+# A language model that learns something new
+@pytest.fixture(scope="module")
+def language():
+    specification = importlib.util.spec_from_file_location("language_model", ROOT / "experiments/language_model/run.py")
+    module = importlib.util.module_from_spec(specification)
+    specification.loader.exec_module(module)
+    folder = ROOT / "results/language_model"
+    records_, study = module.read(folder)
+    assert study == json.loads(module.STUDY.read_text())
+    assert (folder / "TABLES.md").read_text() == module.tables(records_, study)
+    return module, records_, study
+
+
+def test_every_token_of_the_language_study_keeps_its_floor(language):
+    module, blocks, study = language
+    cells = {(r["update"], r["text"], int(r["seed"]), int(r["block"])) for r in blocks}
+    assert len(cells) == len(blocks) == len(module.UPDATES) * len(module.TEXTS) * len(study["seeds"]) * study["blocks"]
+    assert max(r["worst_token_guard"] for r in blocks) <= study["main"]
+    for h in study["budgets"]:
+        assert max(r[f"guard_{h:g}"] - r["today"] for r in blocks) <= h + 1e-6
+
+
+def test_front_page_quotes_the_language_study_correctly(language):
+    module, blocks, study = language
+    summary, notes = module.Summary(blocks), (ROOT / "results/language_model/README.md").read_text()
+    text = (ROOT / "README.md").read_text()
+    text = text[text.index("### A language model that learns something new"):text.index("### An update that breaks while it runs")]
+    learned = [u for u in module.UPDATES if u != "rounded"]
+    others = [(u, t) for u in learned for t in module.TEXTS if t != u]
+
+    def share(policy):
+        return 100 * np.mean([summary.kept(u, policy).mean() for u in learned])
+
+    def rises(pairs, policy):
+        return [100 * (np.exp(summary.change(u, t, policy).mean()) - 1) for u, t in pairs]
+
+    titles = [np.exp(summary.loss("titles", "titles", p).mean()) for p in ("today", "guard_0.1", "new")]
+    assert "the perplexity falls from {:,.0f} to {:,.0f} behind the guard, and to {:,.0f} without it".format(*titles) in text
+    assert f"the guard keeps {share('guard_0.1'):.0f}% of the gain in log-loss" in text and f"with the same floor keeps {share('average_0.1'):.0f}%" in text
+    new, guarded = rises(others, "new"), rises(others, "guard_0.1")
+    assert f"rises by {max(guarded):.1f}% at most behind the guard, and by {min(new):.0f}% to {max(new):.0f}% without it" in text
+    broken = [("rounded", t) for t in module.TEXTS]
+    new, guarded = rises(broken, "new"), rises(broken, "guard_0.1")
+    assert f"the perplexity rises by {min(new):.0f}% to {max(new):.0f}%. Behind the guard it rises by {max(guarded):.1f}% at most" in text
+    for update in learned:
+        assert f"{100 * summary.kept(update, 'guard_0.1').mean():.0f}%" in notes and f"{100 * summary.kept(update, 'average_0.1').mean():.0f}%" in notes
+        assert (summary.kept(update, "guard_0.1") > summary.kept(update, "average_0.1")).all()
+    assert (np.array([summary.change(u, t, "new") for u, t in others]) > 0).all()
+
+
 def measured_section() -> str:
     text = (ROOT / "README.md").read_text()
     return text[text.index("## Measured with this repository"):text.index("## How RTT works, in pictures")].replace("&nbsp;", " ")
@@ -237,7 +288,7 @@ def test_statements_about_the_whole_method_follow_from_the_records():
     runs = [records("audit_mixture", folder) for folder in RUNS]
     mean = {p: np.mean([numbers(rows, p, "gain").mean() for rows in runs]) for p in ("rtt_registered", "corr_2hop", "guard_ft_pct")}
     assert f"RTT keeps {mean['rtt_registered'] / mean['corr_2hop']:.0%} of the corrector's gain" in front
-    assert f"The guard around a fine-tuned model gains {1e3 * mean['guard_ft_pct']:.1f} and" in front
+    assert f"the guard around a fine-tuned model gains {1e3 * mean['guard_ft_pct']:.1f}." in front
     for policy, phrase in (("rtt_registered", "RTT takes {:.1f} times as long"), ("guard_ft_pct", "the guard {:.1f} times")):
         assert phrase.format(np.median(np.concatenate([numbers(rows, policy, "latency_ratio") for rows in runs]))) in front
 
@@ -258,7 +309,7 @@ def test_small_calls_are_quoted_correctly():
         return [r for r in sizes if r["nq"] == str(size) and r["policy"] == policy]
 
     unchanged = sum(r["mode"] == "NO_STEP" for r in rows(64, "rtt_registered"))
-    assert f"In calls of 64 papers it leaves {unchanged} of 400 unchanged, and none gets worse" in front
+    assert f"In calls of 64 papers RTT leaves {unchanged} of 400 unchanged, and none gets worse" in front
     assert not any(r["regress"] == "1" for r in sizes if r["policy"] == "rtt_registered")
     gain = {size: 1e3 * np.mean([float(r["gain"]) for r in rows(size, "rtt_registered")]) for size in (64, 128, 256)}
     assert f"leaves {unchanged} unchanged and gains {gain[64]:.1f}, with 128 papers {gain[128]:.1f}, with 256 papers {gain[256]:.1f}" in notes
@@ -270,6 +321,36 @@ def test_small_calls_are_quoted_correctly():
     small = [r for r in records("audit_call_size") if r["nq"] == "64"]                    # the first study, computer science
     rtt, corrector = ([r["regress"] == "1" for r in small if r["policy"] == p] for p in ("rtt_registered", "corrector_registered"))
     assert sum(rtt) == 1 and len(rtt) == 400 and f"the corrector makes {np.mean(corrector):.0%} of such calls worse, RTT one of 400" in front
+
+
+def listed(values) -> str:
+    texts = [f"{v:.1f}" for v in values]
+    return ", ".join(texts[:-1]) + " and " + texts[-1]
+
+
+def test_the_bolder_gate_is_quoted_correctly():
+    front, notes = measured_section(), (MATHEMATICS / "README.md").read_text()
+    runs = [records("audit_radius", folder) for folder in RUNS]
+
+    def calls(rows, policy, size):
+        return {r["call_id"]: r for r in rows if r["policy"] == policy and r["nq"] == str(size)}
+
+    def gains(policy, size):
+        return [1e3 * np.mean([float(r["gain"]) for r in calls(rows, policy, size).values()]) for rows in runs]
+
+    policies = ("rtt_radius_1", "rtt_radius_0.5", "rtt_radius_0.25", "corrector_registered")
+    assert all(len(calls(rows, policy, size)) == 200 for rows in runs for policy in policies for size in (512, 64))
+    assert f"With a quarter of its calibrated radius RTT gains {listed(gains('rtt_radius_0.25', 512))} on other calls of 512 papers, " \
+           f"where the corrector gains {listed(gains('corrector_registered', 512))}" in front
+    assert f"RTT gains {listed(gains('rtt_radius_0.25', 512))} on 200 fresh calls" in notes and f"With 64 papers it gains {listed(gains('rtt_radius_0.25', 64))} instead" in notes
+    for rows, name in zip(runs, ("first", "second", "third")):
+        bold, corrector = calls(rows, "rtt_radius_0.25", 512), calls(rows, "corrector_registered", 512)
+        difference = 1e3 * np.mean([float(bold[k]["gain"]) - float(corrector[k]["gain"]) for k in corrector])
+        assert f"{abs(difference):.1f} [" in notes and f"{'ahead' if difference > 0 else 'behind'} in the {name} run" in notes
+    worse = {p: sum(r["regress"] == "1" for rows in runs for r in calls(rows, p, 64).values()) for p in policies}
+    assert f"and {worse['rtt_radius_0.25']} of {200 * len(runs)} calls get worse, against {worse['corrector_registered']} with the corrector" in notes
+    for rows in runs:                                                 # the deterministic promises do not depend on the radius
+        assert all(float(r["exact_S_plus"]) <= 0.05 and float(r["max_row_dinf"]) <= 1 for r in rows)
 
 
 def test_the_first_study_is_quoted_correctly(mixture):

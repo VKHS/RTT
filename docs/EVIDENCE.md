@@ -9,16 +9,16 @@ For every part of [the paper](https://arxiv.org/abs/2609.34904): where it lives 
 | **Tested** | Implemented and exercised by the test suite on generated fixtures; no benchmark run yet |
 | **In the paper** | Reported there; this repository has no code for it yet |
 
-Measurements use citation graphs built from the public arXiv snapshot, which run on a laptop: [computer science](../experiments/arxiv_cs2019/) and [mathematics](../experiments/arxiv_math2019/) for every stage of the native engine, and [condensed matter](../experiments/arxiv_architectures/) for six frozen architectures in the shared engine. The guard is also measured on [four sets of images and texts](../experiments/guard_updates/). The paper's main audit is on ogbn-arxiv, which needs a GPU and the OGB download; [`run_core.sh`](../experiments/ogbn_arxiv/run_core.sh) runs it in one job.
+Measurements use citation graphs built from the public arXiv snapshot, which run on a laptop: [computer science](../experiments/arxiv_cs2019/) and [mathematics](../experiments/arxiv_math2019/) for every stage of the native engine, and [condensed matter](../experiments/arxiv_architectures/) for six frozen architectures in the shared engine. The guard is also measured on [four sets of images and texts](../experiments/guard_updates/) and on [a small language model](../experiments/language_model/). The paper's main audit is on ogbn-arxiv, which needs a GPU and the OGB download; [`run_core.sh`](../experiments/ogbn_arxiv/run_core.sh) runs it in one job.
 
 ## Guarantees
 
 | Paper | Code | Status here |
 |---|---|---|
 | G1, G2, G3: floor, call budget and ceiling of the served prediction (Table 1, Theorem 1) | `Checker`, `serve` in [`core/checker.py`](../src/rtt/core/checker.py); `ReferenceTailEngine` in [`adaptation.py`](../src/rtt/adaptation.py) | **Measured**: every audited call is compared with the exact divergence of a full second run, for six architectures on three graphs |
-| G1 and G2 for any two classifiers (Proposition 1(iv), Theorem 2(i)) | [`guard.py`](../src/rtt/guard.py) | **Measured** around [24 updates](../results/guard_updates/) of image and text classifiers and around fine-tuned networks on two citation graphs; property tests with adversarial updates |
+| G1 and G2 for any two classifiers (Proposition 1(iv), Theorem 2(i)) | [`guard.py`](../src/rtt/guard.py) | **Measured** around [24 updates](../results/guard_updates/) of image and text classifiers, around [four updates of a language model](../results/language_model/) for every next token, and around fine-tuned networks on two citation graphs; property tests with adversarial updates |
 | G4, G5: regression rate, mean gain, negative flips (Theorems 3 and 4) | [`core/statistics.py`](../src/rtt/core/statistics.py), `reduce_suite` | **Measured** on the final-audit papers, once |
-| G6: slope coverage implies no loss increase (Lemma 6) | [`core/calibration.py`](../src/rtt/core/calibration.py) | **Measured**: radii per depth and member are in `radii.json` |
+| G6: slope coverage implies no loss increase (Lemma 6) | [`core/calibration.py`](../src/rtt/core/calibration.py) | **Measured**: radii per depth and member are in `radii.json`. What this promise costs is measured by [shrinking the radius](../results/arxiv_math2019/) |
 | Selection of a member by a fixed sequence (Section 3.5) | `apply_selection` in [`core/gates.py`](../src/rtt/core/gates.py) | **Measured** |
 
 ## Mechanism
