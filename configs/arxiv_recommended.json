@@ -31,5 +31,6 @@
     0.05
   ],
   "row_trim_nats": 16.0,
-  "lr_schedule": "cosine"
+  "lr_schedule": "cosine",
+  "update_from_year": 2017
 }

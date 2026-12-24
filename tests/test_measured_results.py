@@ -124,6 +124,8 @@ def test_front_page_quotes_the_architecture_study_correctly(architectures):
     assert min(rise) > 0 and f"by {min(rise):.1f} to {max(rise):.1f} points, and makes 1 of 7,200 calls worse" in (ROOT / "README.md").read_text()
     worse = {policy: int(values(calls, "worse", policy=policy).sum()) for policy in ("rtt", "posterior")}
     kept = values(calls, "gain", policy="rtt").mean() / values(calls, "gain", policy="corrector").mean()
+    assert "a one-pass corrector gains {:.1f} on the six networks above and RTT {:.1f} ".format(
+        *(1e3 * values(calls, "gain", policy=policy).mean() for policy in ("corrector", "rtt"))) in (ROOT / "README.md").read_text()
     assert worse["rtt"] == 1 and f"and 1 of {len(values(calls, 'gain', policy='rtt')):,} calls gets worse" in text
     assert f"makes {worse['posterior']} calls worse" in text and f"RTT keeps {kept:.0%} of what" in text
     assert f"up to {values(calls, 'call_damage_bound', policy='posterior').max():.1f} nats per call" in text
@@ -176,6 +178,8 @@ def test_front_page_quotes_the_study_of_updates_correctly(updates):
     text = (ROOT / "README.md").read_text()
     text = text[text.index("### Good updates and broken ones"):text.index("### An update that breaks while it runs")]
     lost = [-change[(*k, "update")] for k in broken]
+    assert (f"broken updates that cost up to {max(lost):.0f} points of accuracy cost at most {max(-change[(*k, main)] for k in broken):.1f} behind the guard"
+            in (ROOT / "README.md").read_text())
     assert f"the {len(broken)} updates in the lower row cost {min(lost):.0f} to {max(lost):.0f} points of accuracy" in text
     assert f"none costs more than {max(-change[(*k, main)] for k in broken):.1f}" in text
     assert f"The guard keeps {kept(main):.0%} of the accuracy that the {len(good)} updates in the upper row gain, and {kept(double):.0%} with twice" in text

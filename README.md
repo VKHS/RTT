@@ -35,9 +35,15 @@ python examples/replace_a_model.py                # this table, in ten seconds o
 python examples/replace_a_model.py --repeats 20   # the same over 20 random splits
 ```
 
-Over 20 random splits the guarded model has the lowest log-loss in all 20 and the highest accuracy in 19.
+Over 20 random splits the guarded model has the lowest log-loss in all 20 and the highest accuracy in 19. On [four public data sets](#good-updates-and-broken-ones), broken updates that cost up to 61 points of accuracy cost at most 0.2 behind the guard, and good ones keep most of what they gain.
 
 **Contents.** [Guard your own update](#guard-your-own-update) · [Good and broken updates](#good-updates-and-broken-ones) · [The idea of the paper](#the-idea-of-the-paper-no-second-model-run) · [Measured here](#measured-with-this-repository) · [How it works, in pictures](#how-rtt-works-in-pictures) · [Reported in the paper](#results-reported-in-the-paper) · [The repository](#what-is-in-the-repository) · [Build on it](#build-on-it) · [Citation](#citation)
+
+| Your update | What to use | What it costs |
+|---|---|---|
+| Another model: retrained, fine-tuned, compressed or adapted | [`rtt.guard`](#guard-your-own-update) around the two predictions | one run of each model |
+| A small head that learned from new labels, on a network that stays as it is | [`rtt.guard`](examples/update_with_a_small_head.py) around the head | one run and a matrix product |
+| A step inside a frozen graph network | [the method of the paper](#the-idea-of-the-paper-no-second-model-run) | 1.2 to 1.5 runs of a deep network |
 
 ## Guard your own update
 
@@ -299,6 +305,7 @@ python experiments/ogbg_molpcba/run.py run --profile smoke --run-dir outputs/smo
 ## Build on it
 
 - **Bring your own update.** Any module that suggests two displacements per node works, and the certificate holds for it from the first try. [The guide](docs/EXTENDING.md) has a tested template of 15 lines.
+- **Take on the open problem.** With the same prediction and budgets, a one-pass corrector gains 61.6 on the six networks above and RTT 58.8 ([tables](results/arxiv_architectures/TABLES.md)). A step at an earlier depth that knows more than the last hidden state could turn this around. One run takes less than ten minutes and prints both numbers.
 - **Pick something from the [roadmap](docs/ROADMAP.md).** It starts with small, self-contained items: a JAX guard, a scikit-learn wrapper, multi-label floors.
 - **Report a run,** whether RTT wins or loses: open a *Result on a new dataset, model or proposal* issue.
 

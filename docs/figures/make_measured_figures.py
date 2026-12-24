@@ -214,7 +214,7 @@ def updates(folder: Path = ROOT / "results/guard_updates") -> None:
 
 
 # --------------------------------------------------------------------------
-# The measured study on arXiv-CS-2019
+# The measured studies of the native engine
 GREEN = "#1d9a6c"
 POLICIES = [   # (group, colour, label, policy); "guard_" policies come from the audit of call sizes, at 512 papers
     ("Guaranteed, one model run", BLUE, "RTT", "rtt_registered"),
@@ -239,13 +239,8 @@ BY_SIZE = [    # (colour, label, policy)
 ]
 
 
-def table(name: str) -> list[dict]:
-    with open(STUDY / "tables" / f"{name}.csv", newline="") as stream:
-        return list(csv.DictReader(stream))
-
-
-def calls(name: str) -> list[dict]:
-    with gzip.open(STUDY / "calls" / f"{name}.csv.gz", "rt", newline="") as stream:
+def calls(folder: Path, name: str) -> list[dict]:
+    with gzip.open(folder / "calls" / f"{name}.csv.gz", "rt", newline="") as stream:
         return list(csv.DictReader(stream))
 
 
@@ -261,30 +256,38 @@ def interval(events: int, n: int, level: float = 0.95) -> tuple[float, float]:
             beta.ppf(1 - tail, events + 1, n - events) if events < n else 1.0)
 
 
-def study() -> None:
-    """Gain and exposure of every policy, and what happens in smaller calls."""
-    limit = json.loads((STUDY / "config.json").read_text())["config"]["H_plus"]
-    sizes = calls("audit_call_size")
-    records = calls("audit_mixture") + [r for r in sizes if r["policy"].startswith("guard_") and r["nq"] == "512"]
+def study(folders: tuple[Path, ...] = (), name: str = "measured_arxiv_cs2019.png") -> None:
+    """Gain and exposure of every policy, one dot for each training run, and what happens in smaller calls of the first run."""
+    folders = folders or (STUDY,)
+    limit = json.loads((folders[0] / "config.json").read_text())["config"]["H_plus"]
+    sizes = calls(folders[0], "audit_call_size")
+    records = [calls(folder, "audit_mixture") for folder in folders]
+    if not any(r["policy"].startswith("guard_ft") for r in records[0]):
+        records[0] += [r for r in sizes if r["policy"].startswith("guard_") and r["nq"] == "512"]
     fig = plt.figure(figsize=(WIDTH, 9.3))
     forest = fig.add_axes((0.255, 0.49, 0.275, 0.445))
     risk = fig.add_axes((0.685, 0.49, 0.29, 0.445))
     y, places, previous = 0.0, {}, None
     for group, colour, label, policy in POLICIES:
+        mine = [1e3 * column(rows, policy, "gain") for rows in records if any(r["policy"] == policy for r in rows)]
+        if not mine:
+            continue
         if group != previous:
             y -= 0.45 if previous else 0.0
             forest.text(-0.02, y, group.upper(), transform=forest.get_yaxis_transform(), ha="right", va="center",
                         fontsize=8.8, color=INK3, fontweight="semibold")
             y, previous = y - 0.9, group
-        gain = 1e3 * column(records, policy, "gain")
-        mean, half = gain.mean(), 1.96 * gain.std(ddof=1) / np.sqrt(len(gain))
         hollow, line = group == "No guarantee", INK3 if colour == MUTE else colour
         marker = dict(marker="o", ls="", zorder=4, mew=1.5, color="white" if hollow else colour, mec=colour if hollow else "white")
-        forest.plot([mean - half, mean + half], [y, y], color=line, lw=2.0, solid_capstyle="butt", zorder=3)
-        forest.plot(mean, y, ms=7.5, **marker)
-        forest.text(1.03, y, f"{mean:.1f}  [{mean - half:.1f}, {mean + half:.1f}]", transform=forest.get_yaxis_transform(),
+        for place, gain in zip(y - 0.2 * (np.arange(len(mine)) - (len(mine) - 1) / 2), mine):
+            mean, half = gain.mean(), 1.96 * gain.std(ddof=1) / np.sqrt(len(gain))
+            forest.plot([mean - half, mean + half], [place, place], color=line, lw=2.0, solid_capstyle="butt", zorder=3)
+            forest.plot(mean, place, ms=7.5 if len(folders) == 1 else 6.2, **marker)
+        means = [gain.mean() for gain in mine]
+        forest.text(1.03, y, f"{mean:.1f}  [{mean - half:.1f}, {mean + half:.1f}]" if len(mine) == 1 else
+                    f"{np.mean(means):.1f}  ({min(means):.1f} to {max(means):.1f})", transform=forest.get_yaxis_transform(),
                     fontsize=9.8, color=INK, va="center")
-        damage = 1e3 * column(records, policy, "exact_S_plus")
+        damage = 1e3 * np.concatenate([column(rows, policy, "exact_S_plus") for rows in records])
         risk.plot(np.quantile(damage, (0.05, 0.95)), [y, y], color=line, lw=2.0, solid_capstyle="butt", zorder=3)
         risk.plot(np.median(damage), y, ms=6.5, **marker)
         risk.plot(damage.max(), y, "|", ms=9, mew=2, color=line, zorder=4)
@@ -296,9 +299,10 @@ def study() -> None:
         axis.spines["left"].set_visible(False)
         axis.tick_params(axis="y", length=0)
         grid_x(axis)
-    forest.set(xlim=(0, 53), xlabel="mean gain per call of 512 papers, 10$^{-3}$ nats")
-    forest.text(1.03, 0.55, "gain [95% CI]", transform=forest.get_yaxis_transform(), fontsize=9.4, color=INK2,
-                va="bottom", fontweight="semibold")
+    largest = max(1e3 * column(rows, policy, "gain").mean() for rows in records for *_, policy in POLICIES if any(r["policy"] == policy for r in rows))
+    forest.set(xlim=(0, 1.08 * largest), xlabel="mean gain per call of 512 papers, 10$^{-3}$ nats")
+    forest.text(1.03, 0.55, "gain [95% CI]" if len(folders) == 1 else "gain (all runs)", transform=forest.get_yaxis_transform(), fontsize=9.4,
+                color=INK2, va="bottom", fontweight="semibold")
     panel_title(forest, "a", "What each policy gains", pad=20)
     risk.axvline(1e3 * limit, color=INK2, lw=1.1, ls=(0, (4, 3)), zorder=2)
     risk.text(1e3 * limit * 1.12, 0.0, f"budget {1e3 * limit:.0f}", fontsize=9.6, color=INK2, va="center")
@@ -328,13 +332,19 @@ def study() -> None:
     for axis in (gains, worse):
         grid_y(axis)
         axis.set(xlim=(-0.25, 3.25), xticks=range(len(names)), xticklabels=names, xlabel="papers per call")
-    gains.set(ylim=(-2.5, 56), ylabel="mean gain, 10$^{-3}$ nats")
+    top = max(line.get_ydata().max() for line in gains.get_lines())
+    gains.set(ylim=(-0.05 * top, 1.12 * top), ylabel="mean gain, 10$^{-3}$ nats")
     worse.set(ylim=(-1.6, 34), yticks=(0, 10, 20, 30), ylabel="calls that get worse (%)")
     panel_title(gains, "c", "Gain by call size", pad=12)
     panel_title(worse, "d", "Calls that get worse, by call size", pad=12)
     fig.legend(*gains.get_legend_handles_labels(), ncol=4, loc="center", bbox_to_anchor=(0.52, 0.385), fontsize=10.5,
                columnspacing=2.2)
-    save(fig, "measured_arxiv_cs2019.png")
+    save(fig, name)
+
+
+def mathematics() -> None:
+    """The same figure for the three training runs of arXiv-Math-2019."""
+    study(tuple(sorted((ROOT / "results/arxiv_math2019").glob("seed*"))), "measured_arxiv_math2019.png")
 
 
 # --------------------------------------------------------------------------
@@ -504,7 +514,7 @@ def social() -> None:
 
 
 # --------------------------------------------------------------------------
-FIGURES = {"digits": digits, "motion": motion, "updates": updates, "stream": stream, "study": study, "recipe": recipe, "architectures": architectures, "social": social}
+FIGURES = {"digits": digits, "motion": motion, "updates": updates, "stream": stream, "study": study, "mathematics": mathematics, "recipe": recipe, "architectures": architectures, "social": social}
 
 
 def main(argv=None) -> None:

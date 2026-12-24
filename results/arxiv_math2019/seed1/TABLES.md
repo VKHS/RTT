@@ -1,6 +1,6 @@
 # Tables
 
-Written by [`scripts/summarise_results.py`](../../scripts/summarise_results.py) from the records in this folder; the [notes](README.md) say how to read them. Gains are in 10⁻³ nats per call. A call gets worse when its loss rises by more than 0.002 nats. Time is relative to one run of the frozen network, on one CPU core.
+Written by [`scripts/summarise_results.py`](../../../scripts/summarise_results.py) from the records in this folder; the [notes](../README.md) say how to read them. Gains are in 10⁻³ nats per call. A call gets worse when its loss rises by more than 0.002 nats. Time is relative to one run of the frozen network, on one CPU core.
 
 ## Main audit
 

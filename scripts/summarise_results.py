@@ -151,9 +151,10 @@ def tables(folder: Path) -> str:
     sizes = read(folder / "calls/audit_call_size.csv.gz")
     config = json.loads((folder / "config.json").read_text())["config"]
     rows, calls = max(int(r["nq"]) for r in mixture), len({r["call_id"] for r in mixture})
+    up = "../" if folder.name.startswith("seed") else ""              # one of several runs, in a folder below the notes
     parts = [
-        "# Tables", "Written by [`scripts/summarise_results.py`](../../scripts/summarise_results.py) from the records in this "
-        "folder; the [notes](README.md) say how to read them. Gains are in 10⁻³ nats per call. A call gets worse when its loss rises by more than "
+        "# Tables", f"Written by [`scripts/summarise_results.py`]({up}../../scripts/summarise_results.py) from the records in this "
+        f"folder; the [notes]({up}README.md) say how to read them. Gains are in 10⁻³ nats per call. A call gets worse when its loss rises by more than "
         f"{config['zeta']:g} nats. Time is relative to one run of the frozen network, on one CPU core.",
         "## Main audit", f"{calls} calls of {rows} rows, drawn from the mixture of populations. Budgets: "
         f"{config['H_plus']:g} nats per call and {config['H_row']:g} nat per row.", main_audit(mixture)]

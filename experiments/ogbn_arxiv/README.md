@@ -100,9 +100,11 @@ RTT_CONFIG="$PWD/configs/arxiv.json" bash experiments/ogbn_arxiv/run_native.sh f
 ```
 
 [configs/arxiv_recommended.json](../../configs/arxiv_recommended.json) adds the settings that worked best on
-[arXiv-CS-2019](../arxiv_cs2019/): the frontier proposal at the last depth, whose price is exact, and a
-decaying step size for every learned part. They were chosen on development calls of that graph and have
-not been measured on ogbn-arxiv. Run `pilot` first. To measure what deeper steps add, set `open_first` to 16
+other graphs of arXiv: the frontier proposal at the last depth, whose price is exact, a decaying step size
+for every learned part, and `update_from_year`. The last one keeps the papers of 2017 for the update. The frozen
+network is then trained on papers up to 2016, one year less than in the paper, and the update learns from labels
+that the network has not seen. On development papers of [arXiv-CS-2019](../arxiv_cs2019/) this raised the gain of
+RTT from 28 to 55 × 10⁻³ nats per call. None of these settings has been measured on ogbn-arxiv. Run `pilot` first. To measure what deeper steps add, set `open_first` to 16
 and `proposal_kind` to `bank` or `adapter`, and read three things in the report: the interval factors by
 depth, the share of calls that release, and the trust shares, which show where the budget is spent.
 
