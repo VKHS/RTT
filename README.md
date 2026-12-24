@@ -111,7 +111,7 @@ The next token is a class like any other. Here a [small language model](results/
 new.generate(**inputs, logits_processor=[guard.NextToken(today, budget=0.1)])
 ```
 
-This works with any two Hugging Face models that share a vocabulary, and both run for every token. The model of this study has only 2.5 million weights, so that all of it runs on a laptop. The guarantee does not depend on the size.
+This is `generate` of Hugging Face transformers. The two models share a vocabulary, and both run for every token. The model of this study has only 2.5 million weights, so that all of it runs on a laptop. The guarantee does not depend on the size.
 
 ### An update that breaks while it runs
 
