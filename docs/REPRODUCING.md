@@ -32,7 +32,7 @@ Every directory below contains its own `config.json`, `run.py`, `run.sh`, and `R
 | [ogbg_molpcba](../experiments/ogbg_molpcba/) | Molecular graphs; 128 masked binary assays | Bond-aware GIN | Macro average precision |
 | [arxiv_cs2019](../experiments/arxiv_cs2019/) | Citation-node classification on a second temporal graph, small enough for a laptop; **measured results included** | Tanh diffusion, 32 steps | Accuracy |
 
-[arxiv_architectures](../experiments/arxiv_architectures/) runs one recipe on six frozen graph networks with one command; **measured results included**.
+Three studies combine these parts, all with **measured results included**: [arxiv_math2019](../experiments/arxiv_math2019/) runs the native engine three times on the mathematics papers of the same arXiv snapshot, [arxiv_architectures](../experiments/arxiv_architectures/) one recipe on six frozen graph networks, and [guard_updates](../experiments/guard_updates/) puts the guard around good and broken updates of image and text classifiers.
 
 Seven additional complete configurations live in the relevant `variants/` directories: arxiv APPNP, GraphSAGE-2 and GCN-3; molecular contractive diffusion, centered GIN, GIN with a virtual node, and a scaffold-group protocol requiring a real scaffold manifest. There are **18 full configurations**, each resolvable as `full`, `pilot`, or `smoke`.
 
@@ -135,7 +135,7 @@ This evaluation is labeled separately and records its population and batch size.
 
 ## Run the native study on one machine
 
-[`scripts/run_native_local.py`](../scripts/run_native_local.py) runs every stage of the native engine without a scheduler. It is what produced [`results/arxiv_cs2019`](../results/arxiv_cs2019/):
+[`scripts/run_native_local.py`](../scripts/run_native_local.py) runs every stage of the native engine without a scheduler. It is what produced [`results/arxiv_cs2019`](../results/arxiv_cs2019/) and, with `experiments/arxiv_math2019/run_native.sh`, [`results/arxiv_math2019`](../results/arxiv_math2019/):
 
 ```bash
 bash experiments/arxiv_cs2019/run_native.sh outputs/cs2019            # download, train, calibrate, select, audit, report
@@ -143,7 +143,9 @@ tail -f outputs/cs2019/logs/*.out outputs/cs2019/logs/*.err           # follow i
 python scripts/export_results.py --suite outputs/cs2019 --out results/my_study --commit "$(git rev-parse HEAD)"
 ```
 
-Starting it again resumes the study. `--workers` sets the number of parallel processes, `--device cuda` uses a GPU, and `--core` keeps only the method and its matched comparisons. For ogbn-arxiv, pass `--dataset_name ogbn-arxiv` with a downloaded graph and [`configs/arxiv_recommended.json`](../configs/arxiv_recommended.json).
+Starting it again resumes the study. `--workers` sets the number of parallel processes, `--device cuda` uses a GPU, and `--core` keeps only the method and its matched comparisons. For ogbn-arxiv, [`experiments/ogbn_arxiv/run_core.sh`](../experiments/ogbn_arxiv/run_core.sh) calls it with the right settings, on a machine with a GPU or as one Slurm job.
+
+[`scripts/audit_call_size.py`](../scripts/audit_call_size.py) audits a finished suite on fresh calls of other sizes, or, with `--radius 1 0.5 0.25`, with a bolder gate. `export_results.py` picks up both.
 
 ## Run on Arrhenius
 
