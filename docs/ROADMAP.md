@@ -16,7 +16,7 @@ Open work, the smallest items first. Anything here is a good reason to open an i
 
 | Item | Notes |
 |---|---|
-| The registered native study on ogbn-arxiv | Needs a GPU and the OGB download. Start from `configs/arxiv_recommended.json`, which carries over the settings that were measured on arXiv-CS-2019 |
+| **The native study on ogbn-arxiv** | Needs a GPU and the OGB download. [`run_core.sh`](../experiments/ogbn_arxiv/run_core.sh) runs it in one job, with the settings that worked on two other graphs of arXiv |
 | The exact-reference-tail engine on the other nine profiles | `experiments/<name>/run.py` with `--proposal frontier`, which worked for all six networks of [arxiv_architectures](../results/arxiv_architectures/); Twitch, Facebook-100 and Elliptic are the smallest |
 | Other fields of arXiv | One option of the builder, `{"archive": "astro-ph"}`; `experiments/arxiv_architectures/run.py --study` takes a changed copy of `study.json` |
 | More training seeds per dataset | `--seed` of `scripts/run_native_local.py`, with `--core` for a short run |

@@ -112,6 +112,24 @@ depth, the share of calls that release, and the trust shares, which show where t
 RTT_CONFIG="$PWD/configs/arxiv_recommended.json" bash experiments/ogbn_arxiv/run_native.sh pilot
 ```
 
+### Three training runs in one job
+
+[`run_core.sh`](run_core.sh) uses these settings for the measurement that is still open: RTT, its matched correctors,
+the output rules and a guarded fine-tuned model on ogbn-arxiv, in three training runs, one after another. On a login
+node it submits itself as a single job with one GPU, elsewhere it runs in place.
+
+```bash
+bash experiments/ogbn_arxiv/run_core.sh smoke DIRECTORY    # a small generated graph, checks the whole chain
+bash experiments/ogbn_arxiv/run_core.sh pilot DIRECTORY    # reduced counts
+bash experiments/ogbn_arxiv/run_core.sh full  DIRECTORY    # the counts of the paper
+tail -f DIRECTORY/logs/*.out DIRECTORY/logs/*.err          # the job
+tail -f DIRECTORY/seed1/logs/*.out                         # its stages
+```
+
+The same command resumes a run that reached its time limit. At the end `DIRECTORY/outputs/minimal.zip` holds the tables
+and summaries of all runs and `full.zip` everything. The chain has been run on generated data on a CPU, not yet on a
+GPU or on ogbn-arxiv.
+
 Keep native and generic runs in separate directories: they intentionally have
 different frozen configurations, artifact layouts and compute profiles.
 
