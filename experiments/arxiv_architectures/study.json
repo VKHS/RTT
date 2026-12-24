@@ -1,0 +1,37 @@
+{
+  "dataset": {
+    "name": "arxiv_cs2019",
+    "options": {"archive": "cond-mat", "k": 4, "min_class": 80, "standardize": true}
+  },
+  "models": {
+    "graphsage": {"name": "graphsage", "T": 2, "hidden": 64},
+    "gcn": {"name": "gcn", "T": 3, "hidden": 64},
+    "appnp": {"name": "appnp", "T": 16, "hidden": 64, "enc_hidden": 128, "alpha": 0.1},
+    "gcnii": {"name": "gcnii", "T": 16, "hidden": 64, "alpha": 0.1, "lambda": 0.5},
+    "grand": {"name": "grand", "T": 16, "hidden": 64, "dt": 0.1, "reaction": 0.1},
+    "tanh_diffusion": {"name": "tanh_diffusion", "T": 32, "hidden": 64, "enc_hidden": 128, "alpha": 0.1, "tau": 0.9, "w_spec": 1.6}
+  },
+  "training": {
+    "epochs": 400,
+    "patience": 40,
+    "lr": 0.005,
+    "weight_decay": 0.0005,
+    "head_steps": 400,
+    "head_lr": 0.001
+  },
+  "adaptation": {
+    "proposal_kind": "frontier",
+    "open_first": -1,
+    "H_plus": 0.05,
+    "H_row": 1.0
+  },
+  "protocol": {
+    "query_size": 256,
+    "calibration_calls": 128,
+    "selection_calls": 150,
+    "audit_calls": 400,
+    "zeta": 0.002,
+    "member_multipliers": [25.0],
+    "update_from_year": 2016
+  }
+}
