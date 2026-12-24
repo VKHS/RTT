@@ -120,14 +120,14 @@ Six graph networks were trained on condensed-matter papers up to 2015 and frozen
 
 In (a) every dot is one training run with its 95% interval. In (c) the dot is the median call, the line covers 90% of the calls, and the tick marks the largest.
 
-| Frozen network | Accuracy, frozen → RTT | Gain of RTT, 10⁻³ nats (lowest to highest run) | Calls that get worse, of 1,200 | Largest loss under the worst labels, nats | The same without a budget |
+| Frozen network | Accuracy, frozen → RTT | Gain, 10⁻³ nats (lowest to highest run) | Calls that get worse, of 1,200 | Largest loss under the worst labels, nats | Without a budget |
 |---|---:|---:|---:|---:|---:|
-| GraphSAGE, 2 layers | 60.7% → 62.1% | 52.8 (47.9 to 56.7) | 0 | 0.050 | 3.26 |
-| GCN, 3 layers | 62.1% → 64.9% | 58.5 (43.4 to 71.3) | 0 | 0.050 | 4.13 |
-| APPNP, 16 steps | 63.3% → 64.9% | 67.1 (42.4 to 101.2) | 1 | 0.050 | 3.61 |
-| GCNII, 16 layers | 63.9% → 66.0% | 71.1 (49.5 to 85.2) | 0 | 0.050 | 3.44 |
-| GRAND, 16 steps | 63.7% → 65.4% | 57.8 (40.5 to 75.3) | 0 | 0.050 | 3.12 |
-| Tanh diffusion, 32 steps | 63.9% → 65.0% | 45.6 (34.5 to 55.2) | 0 | 0.050 | 3.10 |
+| GraphSAGE,&nbsp;2&nbsp;layers | 60.7%&nbsp;→&nbsp;62.1% | 52.8 (47.9 to 56.7) | 0 | 0.050 | 3.26 |
+| GCN,&nbsp;3&nbsp;layers | 62.1%&nbsp;→&nbsp;64.9% | 58.5 (43.4 to 71.3) | 0 | 0.050 | 4.13 |
+| APPNP,&nbsp;16&nbsp;steps | 63.3%&nbsp;→&nbsp;64.9% | 67.1 (42.4 to 101.2) | 1 | 0.050 | 3.61 |
+| GCNII,&nbsp;16&nbsp;layers | 63.9%&nbsp;→&nbsp;66.0% | 71.1 (49.5 to 85.2) | 0 | 0.050 | 3.44 |
+| GRAND,&nbsp;16&nbsp;steps | 63.7%&nbsp;→&nbsp;65.4% | 57.8 (40.5 to 75.3) | 0 | 0.050 | 3.12 |
+| Tanh&nbsp;diffusion,&nbsp;32&nbsp;steps | 63.9%&nbsp;→&nbsp;65.0% | 45.6 (34.5 to 55.2) | 0 | 0.050 | 3.10 |
 
 - **It helps every network, in every run.** The loss falls and the accuracy rises in all 18 runs, and 1 of 7,200 calls gets worse.
 - **The budget is what makes it safe.** Served as it is, the same prediction gains more on average, makes 126 calls worse and could cost up to 4.1 nats per call under the worst labels.

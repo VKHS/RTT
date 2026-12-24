@@ -149,7 +149,7 @@ README_ROWS = {
 
 def measured_section() -> str:
     text = (ROOT / "README.md").read_text()
-    return text[text.index("## Measured with this repository"):text.index("## How RTT works, in pictures")]
+    return text[text.index("## Measured with this repository"):text.index("## How RTT works, in pictures")].replace("&nbsp;", " ")
 
 
 def test_every_row_of_the_readme_table_follows_from_the_records():
