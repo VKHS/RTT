@@ -4,7 +4,7 @@
     python docs/figures/make_measured_figures.py                 # all of them
     python docs/figures/make_measured_figures.py --only digits
 
-``digits``, ``stream`` and ``social`` run the examples. The others read ``results/``.
+``digits``, ``stream`` and ``social`` run the examples, ``motion`` runs the guard on one prediction. The others read ``results/``.
 Nothing here is typed in by hand; ``make_figures.py`` draws the method diagrams
 and the values that the paper reports.
 """
@@ -116,6 +116,51 @@ def stream() -> None:
               ylim=(0, 101))
     right.set_title("(b)  No guarded call passes the limit", fontsize=12.5, fontweight="semibold", loc="left", pad=34)
     save(fig, "measured_stream.png")
+
+
+# --------------------------------------------------------------------------
+def motion(frames: int = 84) -> None:
+    """One prediction while the update wanders from good to broken, and what the guard serves. Animated."""
+    from PIL import Image
+    from rtt import guard
+    today = np.array([0.52, 0.26, 0.12, 0.06, 0.04])
+    stations = np.array([today, [0.86, 0.08, 0.03, 0.02, 0.01], [0.86, 0.08, 0.03, 0.02, 0.01], [0.10, 0.80, 0.05, 0.03, 0.02],
+                         [0.10, 0.80, 0.05, 0.03, 0.02], [0.0006, 0.0014, 0.012, 0.976, 0.01], [0.0006, 0.0014, 0.012, 0.976, 0.01], today])
+    words = ["same as today", "more confident", "more confident", "changes its mind", "changes its mind", "broken", "broken", "same as today"]
+    at = np.linspace(0, len(stations) - 1, frames, endpoint=False)
+    budget, pictures = 0.5, []
+    place = np.arange(len(today))
+    for t in at:
+        k, share = int(t), 0.5 - 0.5 * np.cos(np.pi * (t - int(t)))
+        update = np.exp((1 - share) * np.log(stations[k]) + share * np.log(stations[k + 1]))
+        update /= update.sum()
+        served = guard.serve(today[None], update[None], call_budget=budget, row_budget=budget).probs[0]
+        fig = plt.figure(figsize=(9.6, 3.5))
+        bars, facts = fig.add_axes((0.065, 0.13, 0.585, 0.72)), fig.add_axes((0.69, 0.0, 0.31, 1.0))
+        grid_y(bars)
+        for shift, values, colour in ((-0.28, today, "#c4c4c4"), (0.0, update, ORANGE), (0.28, served, BLUE)):
+            bars.bar(place + shift, 100 * values, 0.26, color=colour, zorder=3)
+        for x, floor in zip(place, 100 * np.exp(-budget) * today):
+            bars.plot([x - 0.43, x + 0.43], [floor, floor], color=INK, lw=1.3, ls=(0, (3, 2)), zorder=4)
+        bars.set(ylim=(0, 100), xlim=(-0.55, len(today) - 0.45), xticks=place, xticklabels=[f"class {c}" for c in "ABCDE"], ylabel="probability (%)")
+        facts.set(xlim=(0, 1), ylim=(0, 1))
+        facts.axis("off")
+        harm = {"new model": np.log(today / update).max(), "guarded": np.log(today / served).max()}
+        facts.text(0.0, 0.885, f"new model: {words[k if share < 0.5 else k + 1]}", fontsize=11.6, color=ORANGE_TEXT, fontweight="semibold", va="center")
+        facts.text(0.0, 0.70, "largest possible loss increase", fontsize=10.4, color=INK2, va="center")
+        for y, (name, value), colour in zip((0.52, 0.27), harm.items(), (ORANGE_TEXT, BLUE_RAMP[600])):
+            facts.text(0.0, y, f"{max(0.0, value):.2f}", fontsize=22, color=colour, fontweight="semibold", va="center")
+            facts.text(0.36, y - 0.012, f"nats, {name}", fontsize=11, color=colour, va="center")
+        marks = [*(plt.Rectangle((0, 0), 1, 1, color=c) for c in ("#c4c4c4", ORANGE, BLUE)), plt.Line2D([], [], color=INK, lw=1.3, ls=(0, (3, 2)))]
+        fig.legend(marks, ["today", "new model", "guarded", "floor: 61% of today"], ncol=4, loc="upper left", bbox_to_anchor=(0.055, 1.0),
+                   fontsize=10.6, columnspacing=1.8, handlelength=1.5, handletextpad=0.5)
+        fig.canvas.draw()
+        pictures.append(Image.fromarray(np.asarray(fig.canvas.buffer_rgba())[..., :3].copy()))
+        plt.close(fig)
+    palette = pictures[int(0.75 * frames)].quantize(48, method=Image.Quantize.MEDIANCUT)
+    pictures = [p.quantize(palette=palette, dither=Image.Dither.NONE) for p in pictures]
+    pictures[0].save(HERE / "guard_in_motion.gif", save_all=True, append_images=pictures[1:], duration=110, loop=0, optimize=False, disposal=1)
+    print("docs/figures/guard_in_motion.gif")
 
 
 # --------------------------------------------------------------------------
@@ -459,7 +504,7 @@ def social() -> None:
 
 
 # --------------------------------------------------------------------------
-FIGURES = {"digits": digits, "updates": updates, "stream": stream, "study": study, "recipe": recipe, "architectures": architectures, "social": social}
+FIGURES = {"digits": digits, "motion": motion, "updates": updates, "stream": stream, "study": study, "recipe": recipe, "architectures": architectures, "social": social}
 
 
 def main(argv=None) -> None:

@@ -54,6 +54,10 @@ served.fallback                    # True if the update was unusable: today's mo
 
 `pip install git+https://github.com/VKHS/RTT` is enough for this. `row_budget = h` keeps every class above `exp(-h)` times its probability today, so `0.5` keeps 61%. `call_budget` is the largest average loss increase you accept for a call. The guard spends that budget where the update claims the most and moves each row as far towards the update as its floor allows.
 
+One prediction, while the new model wanders from good to broken:
+
+![Animation: the probabilities of five classes for the model today, a new model and the guarded new model. While the new model changes, its largest possible loss increase climbs to 6.8 nats; the guarded one follows as far as the floors allow and stays at 0.5](docs/figures/guard_in_motion.gif)
+
 When labels arrive later, `guard.audit` turns the losses of fresh calls into a bound on the regression rate, and `guard.Monitor` watches a running service:
 
 ```python

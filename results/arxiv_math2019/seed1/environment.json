@@ -1,0 +1,9 @@
+{
+ "commit": "745ca1ede11d76f07c9063d43147dcbf7ac995c5",
+ "device": "cpu",
+ "machine": "x86_64",
+ "numpy": "2.5.5",
+ "platform": "Linux-6.18.44-fc-v5705-x86_64-with-glibc2.39",
+ "python": "3.13.18",
+ "torch": "2.16.0+cu132"
+}
