@@ -17,7 +17,7 @@ A new model is better on average and worse somewhere. RTT lets you serve it anyw
 - **Every prediction keeps a floor.** No class of any item falls below a fixed share of the probability it has today.
 - **Every call has a worst case.** Its average loss can rise by at most the budget you set, whatever the true labels turn out to be.
 - **It holds for any update.** Retrained, fine-tuned, quantised, adapted at test time or simply broken. No labels are needed.
-- **It holds for language models too.** With a floor under every next token, no text can get harder by more than you allow.
+- **It holds for language models too.** With a budget of 0.1 nats per token, the perplexity of no text can rise by more than 10.5%.
 
 ![(a) accuracy per handwritten digit for the model today, the new model and the guarded new model; the new model gets no 8 right; (b) loss increase of the images that get worse, most harmed first; the new model harms single images by up to 9 nats, the guarded one by at most 0.5](docs/figures/measured_replace_a_model.png)
 
