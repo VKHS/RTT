@@ -63,6 +63,19 @@ The option `archive` builds the same kind of graph from another archive of arXiv
 `{"archive": "math", "k": 5, "min_class": 80}` gives the 19,760 mathematics papers of
 [arXiv-Math-2019](../experiments/arxiv_math2019/).
 
+## Good and broken updates
+
+[`experiments/guard_updates`](../experiments/guard_updates/) needs no adapter. Its script
+reads the digits of scikit-learn and, with `--download`, seven files (35 MB) of three
+public repositories at fixed commits. It refuses a file whose SHA-256 digest differs from
+the registered one.
+
+| Data | Paper | Licence |
+|---|---|---|
+| [Fashion-MNIST](https://github.com/zalandoresearch/fashion-mnist) | [Xiao, Rasul and Vollgraf, 2017](https://arxiv.org/abs/1708.07747) | MIT |
+| [Banking77](https://github.com/PolyAI-LDN/task-specific-datasets) | [Casanueva et al., 2020](https://arxiv.org/abs/2003.04807) | CC BY 4.0 |
+| [CLINC150](https://github.com/clinc/oos-eval), its 150 in-scope classes | [Larson et al., 2019](https://aclanthology.org/D19-1131/) | CC BY 3.0 |
+
 ## GOOD-Arxiv
 
 | Profile | Domain | Shift |
