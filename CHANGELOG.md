@@ -1,5 +1,32 @@
 # Changelog
 
+## 1.2.0
+
+### New
+
+- [Six frozen architectures](experiments/arxiv_architectures/), one recipe, one command: GraphSAGE, GCN, APPNP, GCNII, GRAND and tanh diffusion. [Measured](results/arxiv_architectures/) in 18 training runs on a graph that had not been used before: RTT raises the accuracy in every run, makes 1 of 7,200 calls worse and keeps 95% of what a one-pass corrector gains with the same prediction.
+- `--proposal frontier` for every dataset profile of the shared engine. It opens the last depth only and takes the step that reaches the best prediction inside the budgets (Theorem 2). With the learned steps of the registered configurations the shared engine kept a fifth of the corrector's gain on development papers, with this option nearly all of it.
+- The arXiv builder makes the same kind of graph from any archive of arXiv, for example `{"archive": "math"}`. [arXiv-Math-2019](experiments/arxiv_math2019/) prepares a second study of the native engine; its questions and settings are fixed, and the runs are under way.
+- `examples/update_with_a_small_head.py`: update a frozen network without a second one, and what the guard does when the head has seen too few images.
+
+### Shared engine
+
+- **Slopes come from a label posterior.** A head predicts label probabilities from the finished reference pass, and its prediction is pulled back through the remaining frozen layers. A learned field used to guess the slope of every row; on held-out papers its sign was often wrong.
+- **The uncertainty is fitted to what admission uses.** Admission adds the slopes of many rows, and the errors that these rows share do not average out. The variance is now trained on the errors of the sums and starts at their size. Calibration scores only the steps that admission can take.
+- Rows are grouped by the confidence of the reference, scored and support rows apart. They used to be grouped by their index.
+- The solver starts from the best vertex of the candidate hull and projects exactly.
+- The adapted run starts at the first open depth, because both runs agree before it.
+- **Training no longer needs memory for a dense rows × rows matrix.** The backward pass of the signed message formed one. For ogbn-arxiv that would have been 115 GB.
+- One training trajectory now fits the heads of all open depths.
+- `protocol.update_from_year` and `protocol.update_share` withhold training items from the frozen network for the update. `protocol.calls_within_domain` draws every audit call from one graph and reports the graphs separately. The Twitch loader accepts `valid_domains`.
+- Audit records also hold the unlimited posterior, the corrector's exposure and the time of the plain network.
+
+### Native engine
+
+- `update_from_year` trains the frozen network on older papers and the update on newer ones, which the network has not seen. `development_share` sets how many audit-year papers are kept for development.
+- The main audit runs `rtt.guard` around the ungated and the fine-tuned updates (`guarded`), and `correctors` selects the one-pass correctors to train.
+- `scripts/run_native_local.py`: `--also` and `--without` add tasks to a `--core` run and leave some out. `scripts/summarise_results.py` writes a table over several training runs.
+
 ## 1.1.0
 
 ### New

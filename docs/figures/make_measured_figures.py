@@ -4,7 +4,7 @@
     python docs/figures/make_measured_figures.py                 # all of them
     python docs/figures/make_measured_figures.py --only digits
 
-``digits``, ``stream`` and ``social`` run the examples. ``study`` reads ``results/``.
+``digits``, ``stream`` and ``social`` run the examples. ``study``, ``recipe`` and ``architectures`` read ``results/``.
 Nothing here is typed in by hand; ``make_figures.py`` draws the method diagrams
 and the values that the paper reports.
 """
@@ -28,7 +28,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 
 from make_figures import (  # noqa: E402
-    BLUE, BLUE_RAMP, DPI, INC, INK, INK2, INK3, MUTE, ORANGE, WIDTH, _setup_style, grid_x, grid_y, panel_title,
+    BLUE, BLUE_RAMP, DPI, INC, INK, INK2, INK3, MUTE, ORANGE, VIOLET, WIDTH, Diagram, _setup_style, grid_x, grid_y, panel_title,
 )
 
 ORANGE_TEXT = "#c04a12"          # orange dark enough for text on white
@@ -243,6 +243,142 @@ def study() -> None:
 
 
 # --------------------------------------------------------------------------
+def recipe(folder: Path = ROOT / "results/arxiv_architectures") -> None:
+    """How one call is served in the study over six architectures, and which papers play which part."""
+    with open(folder / "runs.csv", newline="") as stream:
+        papers = {key: int(value) for key, value in next(csv.DictReader(stream)).items() if key.startswith("items_")}
+    d = Diagram(height=5.9)
+    top, low, thick = 47.0, 19.5, 6.6                              # centres of the two lanes, height of a layer
+
+    def layer(x, y, name, width=9.0):
+        d.box(x, y - thick / 2, width, thick, "grey", None, name, bsize=11, body_color=INK, lw=1.0, radius=0.9)
+
+    def state(x, y, name, colour, above=True):
+        d.ax.plot(x, y, "o", ms=11, color=colour, mec="white", mew=1.4, zorder=6)
+        d.text(x, y + (3.4 if above else -3.4), name, size=12, color=INK)
+
+    def line(x0, x1, y, colour=INC):
+        d.arrow((x0, y), (x1, y), color=colour, lw=1.8, ms=12)
+
+    d.text(1.0, 56.6, "The frozen network runs once, from the first layer to the last", size=12.2, color=INK, ha="left", weight="semibold")
+    d.text(4.6, top, "a call:\n256 papers", size=10.6)
+    line(9.6, 13.0, top)
+    layer(13.0, top, "layer 1")
+    line(22.0, 25.4, top)
+    layer(25.4, top, "layer 2")
+    line(34.4, 37.4, top)
+    d.text(39.4, top, "…", size=15, color=INC)
+    line(41.4, 44.4, top)
+    layer(44.4, top, "layer $T-1$", 11.0)
+    line(55.4, 65.4, top)
+    state(60.4, top, "$h_{T-1}$", INC)
+    layer(65.4, top, "layer $T$")
+    line(74.4, 84.4, top)
+    state(79.4, top, "$h_T$", INC)
+    layer(84.4, top, "readout")
+    line(93.4, 107.0, top)
+    d.text(100.0, top + 3.3, "$p^{\\,r}$, today", size=11.4, color=INK)
+
+    d.box(69.4, 28.4, 20.0, 9.6, "orange", "Small head", "predicts the label\nprobabilities", tsize=11.6, bsize=10.4)
+    d.arrow((79.4, top - 1.2), (79.4, 38.0), color=ORANGE, lw=1.8, ms=12)
+    d.box(28.4, 28.4, 27.0, 9.6, "blue", "Best output inside the budgets", "each paper at most 1 nat,\nthe call at most 0.05 nats", tsize=11.6, bsize=10.4)
+    d.arrow((69.4, 33.2), (55.4, 33.2), color=ORANGE, lw=1.8, ms=12)
+    d.box(8.0, 14.4, 33.0, 10.2, "blue", "Admission", "weighs the predicted gain against its\ncalibrated uncertainty, sets the size", tsize=11.6, bsize=10.4)
+    d.arrow((34.7, 28.4), (34.7, 24.6), color=BLUE, lw=1.8, ms=12)
+
+    d.arrow((60.4, top - 1.2), (60.4, low + 1.2), color=INC, lw=1.1, ms=9, ls=(0, (3, 2)), z=1)
+    line(41.0, 59.4, low, BLUE)
+    d.text(50.0, low + 2.4, "step $v$ on $h_{T-1}$", size=11.4, color=BLUE_RAMP[600], weight="semibold")
+    state(60.4, low, "$h_{T-1}+v$", BLUE, above=False)
+    line(61.4, 65.4, low, BLUE)
+    layer(65.4, low, "layer $T$")
+    line(74.4, 84.4, low, BLUE)
+    state(79.4, low, "", BLUE, above=False)
+    layer(84.4, low, "readout")
+    line(93.4, 107.0, low, BLUE)
+    d.text(100.0, low + 3.3, "$p^{\\,s}$, updated", size=11.4, color=BLUE_RAMP[600])
+    d.text(79.4, low - 5.9, "only the last layer runs again", size=10.6)
+
+    d.box(107.0, 14.4, 12.6, 38.0, "violet", None, None)
+    d.text(113.3, 48.6, "Checker", size=12, color=INK, weight="semibold")
+    d.text(113.3, 33.4, "compares\nboth outputs,\nevery class of\nevery paper", size=10.4, linespacing=1.4)
+    line(119.6, 128.6, low, BLUE)
+    d.text(124.2, low + 3.3, "serve $p^{\\,s}$", size=11.4, color=BLUE_RAMP[600], weight="semibold")
+    line(119.6, 128.6, top)
+    d.text(124.2, top + 3.3, "or $p^{\\,r}$", size=11.4, color=INK2, weight="semibold")
+    d.text(124.2, top - 3.9, "if a check\nfails", size=10.0, linespacing=1.3)
+
+    parts = [("up to 2015", f"train the network: {papers['items_inc_train']:,} papers", INC, 47.0),
+             ("2016", f"train the head: {papers['items_fit']:,}", ORANGE, 25.0),
+             ("2017", f"calibrate and select: {papers['items_calibration']:,} each", VIOLET, 27.0),
+             ("2018 and 2019", f"audit, once: {papers['items_audit']:,}", BLUE, 27.0)]
+    x = 1.0
+    for year, use, colour, width in parts:
+        d.ax.plot([x + 0.3, x + width - 0.3], [8.4, 8.4], color=colour, lw=5, solid_capstyle="butt", zorder=2)
+        d.text(x + 0.3, 5.9, year, size=10.8, color=INK, ha="left", weight="semibold")
+        d.text(x + 0.3, 2.6, use, size=10.0, ha="left")
+        x += width + 0.7
+    save(d.fig, "recipe_architectures.png")
+
+
+def architectures(folder: Path = ROOT / "results/arxiv_architectures") -> None:
+    """One recipe on six frozen networks: gain, accuracy, and what the worst labels could cost."""
+    import importlib.util
+    specification = importlib.util.spec_from_file_location("architectures", ROOT / "experiments/arxiv_architectures/run.py")
+    source = importlib.util.module_from_spec(specification)
+    specification.loader.exec_module(source)
+    records, runs = source.load(folder)
+    seeds = sorted({r["seed"] for r in runs})
+
+    def values(key, **wanted):
+        return np.array([r[key] for r in records if all(r[k] == v for k, v in wanted.items())])
+
+    fig = plt.figure(figsize=(WIDTH, 4.7))
+    gains, accuracy, risk = (fig.add_axes((left, 0.155, width, 0.63)) for left, width in ((0.165, 0.27), (0.475, 0.20), (0.715, 0.27)))
+    names = [m for m in source.NAMES if any(r["model"] == m for r in runs)]
+    reached = []
+    for y, model in zip(-np.arange(len(names)), names):
+        for policy, colour, shift in (("rtt", BLUE, 0.13), ("corrector", INK3, -0.17)):
+            for k, seed in enumerate(seeds):
+                gain = 1e3 * values("gain", model=model, policy=policy, seed=seed)
+                place = y + shift + 0.085 * (k - (len(seeds) - 1) / 2)
+                half = 1.96 * gain.std(ddof=1) / np.sqrt(len(gain))
+                gains.plot([gain.mean() - half, gain.mean() + half], [place] * 2, color=colour, lw=1.6, zorder=3)
+                gains.plot(gain.mean(), place, "o", ms=5.6, color=colour if policy == "rtt" else "white",
+                           mec="white" if policy == "rtt" else colour, mew=1.2, zorder=4)
+        before, after = (100 * values(key, model=model, policy="rtt").mean() for key in ("accuracy_frozen", "accuracy_served"))
+        accuracy.annotate("", (after, y), (before, y), arrowprops=dict(arrowstyle="-|>", color=BLUE, lw=2, shrinkA=3, shrinkB=0))
+        accuracy.plot(before, y, "o", ms=7, color=INC, mec="white", mew=1.2, zorder=4)
+        reached += [before, after]
+        accuracy.text(max(before, after) + 0.25, y, f"{after - before:+.1f}", fontsize=10.2, color=BLUE_RAMP[600], va="center", fontweight="semibold")
+        for policy, colour in (("rtt", BLUE), ("posterior", ORANGE)):
+            damage = 1e3 * values("call_damage_bound", model=model, policy=policy)
+            line = dict(color=colour, zorder=3)
+            risk.plot(np.quantile(damage, (0.05, 0.95)), [y, y], lw=2.2, **line)
+            risk.plot(np.median(damage), y, "o", ms=7, color=colour, mec="white", mew=1.2, zorder=4)
+            risk.plot(damage.max(), y, "|", ms=10, mew=2, **line)
+    for axis in (gains, accuracy, risk):
+        axis.set(ylim=(-len(names) + 0.45, 0.55), yticks=-np.arange(len(names)), yticklabels=[source.NAMES[m] for m in names] if axis is gains else [])
+        axis.spines["left"].set_visible(False)
+        axis.tick_params(axis="y", length=0, labelsize=10.8)
+        grid_x(axis)
+    gains.set(xlim=(0, None), xlabel="mean gain per call, 10$^{-3}$ nats")
+    accuracy.set(xlim=(min(reached) - 0.6, max(reached) + 1.6), xlabel="accuracy (%)")
+    risk.axvline(50, color=INK2, lw=1.1, ls=(0, (4, 3)), zorder=2)
+    risk.text(56, 0.42, "budget", fontsize=9.6, color=INK2, va="center")
+    risk.set(xscale="log", xlim=(20, 9000), xlabel="loss increase under the worst labels, 10$^{-3}$ nats")
+    risk.set_xticks([30, 100, 300, 1000, 3000], ["30", "100", "300", "1,000", "3,000"])
+    risk.minorticks_off()
+    for axis, letter, title in zip((gains, accuracy, risk), "abc", ("Gain in every training run", "Accuracy, frozen → RTT", "What the worst labels could cost")):
+        panel_title(axis, letter, title, pad=14)
+    marks = [plt.Line2D([], [], marker="o", ls="", ms=7, color=BLUE, mec="white"), plt.Line2D([], [], marker="o", ls="", ms=6.5, color="white", mec=INK3, mew=1.4),
+             plt.Line2D([], [], marker="o", ls="", ms=7, color=INC, mec="white"), plt.Line2D([], [], marker="o", ls="", ms=7, color=ORANGE, mec="white")]
+    fig.legend(marks, ["RTT", "one-pass corrector, same prediction and budgets", "frozen network", "same prediction, no budget"], ncol=4,
+               loc="center", bbox_to_anchor=(0.52, 0.955), fontsize=10.8, columnspacing=2.4, handletextpad=0.5)
+    save(fig, "measured_architectures.png")
+
+
+# --------------------------------------------------------------------------
 def social() -> None:
     """The 1280 x 640 preview that GitHub shows when the repository is linked (Settings > Social preview)."""
     import replace_a_model as example
@@ -273,7 +409,7 @@ def social() -> None:
 
 
 # --------------------------------------------------------------------------
-FIGURES = {"digits": digits, "stream": stream, "study": study, "social": social}
+FIGURES = {"digits": digits, "stream": stream, "study": study, "recipe": recipe, "architectures": architectures, "social": social}
 
 
 def main(argv=None) -> None:

@@ -73,7 +73,7 @@ Test-time adaptation keeps changing a model that is already serving. Here it hel
 
 Over 20 models and streams the unguarded model ends 0.17 nats worse than today's and sets off the alarm every time. Guarded, it ends 0.03 better, no call loses more than 0.05, and the alarm goes off in the four streams where about a fifth of the later calls lose over 0.02.
 
-More to run: [`collapsing_adaptation.py`](examples/collapsing_adaptation.py) reproduces this in under a minute (`--repeats 20` for the 20 streams), [`replace_a_model.ipynb`](examples/replace_a_model.ipynb) is the digit example as a notebook in which you can try to break the guarantee, and [`in_network.py`](examples/in_network.py) runs the method of the paper inside a small graph network, from training to certificate.
+More to run: [`collapsing_adaptation.py`](examples/collapsing_adaptation.py) reproduces this in under a minute (`--repeats 20` for the 20 streams), [`replace_a_model.ipynb`](examples/replace_a_model.ipynb) is the digit example as a notebook in which you can try to break the guarantee, [`update_with_a_small_head.py`](examples/update_with_a_small_head.py) updates a frozen network without a second one, and [`in_network.py`](examples/in_network.py) runs the method of the paper inside a small graph network, from training to certificate.
 
 ### Questions
 
@@ -83,11 +83,15 @@ More to run: [`collapsing_adaptation.py`](examples/collapsing_adaptation.py) rep
 
 **What does it cost?** Both models run, plus the guard: 11 ms for 1,000 rows of 10 classes, 0.3 s for 1,000 rows of 1,000 classes, on one CPU core. A row can be any distribution over classes, also the next-token distribution of a language model.
 
+**Does the update have to be a second network?** No. A small head on the last hidden layer of today's network learns from new labelled data, and its serving cost is one matrix product. On the digits, over 20 splits, a guarded head that has seen 600 new images raises the accuracy from 92.7% to 94.3%. With only 20 images the head alone would drop to 89.0% and make single calls 0.78 nats worse. Guarded, it stays at 92.3% and within 0.05 ([`update_with_a_small_head.py`](examples/update_with_a_small_head.py)` --repeats 20`).
+
 **What does a floor give up?** Repairs are limited as well. With `row_budget=0.5`, a class that today's model gives 1% can reach 40% at most. Once the guarded model has proved itself, it can become the next reference.
 
 ## The idea of the paper: no second model run
 
-The guard needs both predictions, so the update costs a second full run. [The paper](https://arxiv.org/abs/2609.34904) gives the same guarantee without one, for updates that act *inside* the network. A learned update proposes small changes to internal states. RTT prices each change through the layers that are still to come, which are frozen, and admits what fits the budget. A separate checker then recomputes the whole call and releases it, or serves the unchanged model.
+The guard needs both predictions, so an update of the network itself costs a second full run. [The paper](https://arxiv.org/abs/2609.34904) gives the same guarantee without one, for updates that act *inside* the network. A learned update proposes small changes to internal states. RTT prices each change through the layers that are still to come, which are frozen, and admits what fits the budget. A separate checker then recomputes the whole call and releases it, or serves the unchanged model.
+
+Inside six frozen graph networks, [measured here](#one-recipe-six-frozen-networks) in 18 training runs, this raises the accuracy in every run, by 0.5 to 4.2 points, and makes 1 of 7,200 calls worse.
 
 ![RTT at a glance: a schematic call on the left, with learned steps admitted at open depths inside a tube and a checker that releases the adapted prediction or falls back to the incumbent; headline audit numbers on the right](docs/figures/fig00_hero.png)
 
@@ -104,32 +108,60 @@ G1–G3 hold for any update and any labels, given valid enclosures of the remain
 
 ## Measured with this repository
 
-**A real citation graph, audited end to end.** [arXiv-CS-2019](experiments/arxiv_cs2019/) holds 7,551 computer-science papers and 66,638 citations. A 32-step graph network is trained on papers up to 2016 and frozen, the uncertainty is calibrated on 2017, and papers of 2018 are audited once, with shifted degrees, stale caches, noisy features and missing citations. The settings were committed before the audit. Every policy with a guarantee has the same budgets: 0.05 nats per call and 1 nat per paper.
+Citation graphs from the [public arXiv snapshot](https://arxiv.org/abs/1905.00075), audited on papers that are newer than everything used for training and calibration. Code and settings were committed before each audit. Every policy with a guarantee has the same budgets: 0.05 nats per call and 1 nat per paper. A call gets worse when its loss rises by more than 0.002 nats.
+
+### One recipe, six frozen networks
+
+Six graph networks were trained on condensed-matter papers up to 2015 and frozen. A small head learns from the papers of 2016, and RTT turns its prediction into a priced step inside the network. Each of [18 training runs](results/arxiv_architectures/) then serves 400 calls of 256 newer papers.
+
+![Block diagram of one call: the frozen network runs once; a small head reads its last hidden state and predicts the label probabilities; the best output inside the budgets becomes a step on the hidden state before the last layer; admission weighs it against its uncertainty; the last layer runs again; the checker compares both outputs and serves the updated one, or today's if a check fails. Below, the papers of each year and their role](docs/figures/recipe_architectures.png)
+
+![(a) mean gain of RTT and of the one-pass corrector for six frozen networks, three training runs each, between 34 and 107; (b) accuracy before and after, up by 1.2 to 2.8 points; (c) the loss increase that the worst labels could cause: at most 50 for RTT, up to 4,100 for the same prediction without a budget](docs/figures/measured_architectures.png)
+
+In (a) every dot is one training run with its 95% interval. In (c) the dot is the median call, the line covers 90% of the calls, and the tick marks the largest.
+
+| Frozen network | Accuracy, frozen → RTT | Gain of RTT, 10⁻³ nats (lowest to highest run) | Calls that get worse, of 1,200 | Largest loss under the worst labels, nats | The same without a budget |
+|---|---:|---:|---:|---:|---:|
+| GraphSAGE, 2 layers | 60.7% → 62.1% | 52.8 (47.9 to 56.7) | 0 | 0.050 | 3.26 |
+| GCN, 3 layers | 62.1% → 64.9% | 58.5 (43.4 to 71.3) | 0 | 0.050 | 4.13 |
+| APPNP, 16 steps | 63.3% → 64.9% | 67.1 (42.4 to 101.2) | 1 | 0.050 | 3.61 |
+| GCNII, 16 layers | 63.9% → 66.0% | 71.1 (49.5 to 85.2) | 0 | 0.050 | 3.44 |
+| GRAND, 16 steps | 63.7% → 65.4% | 57.8 (40.5 to 75.3) | 0 | 0.050 | 3.12 |
+| Tanh diffusion, 32 steps | 63.9% → 65.0% | 45.6 (34.5 to 55.2) | 0 | 0.050 | 3.10 |
+
+- **It helps every network, in every run.** The loss falls and the accuracy rises in all 18 runs, and 1 of 7,200 calls gets worse.
+- **The budget is what makes it safe.** Served as it is, the same prediction gains more on average, makes 126 calls worse and could cost up to 4.1 nats per call under the worst labels.
+- **RTT keeps 95% of what a one-pass corrector gains.** The corrector serves the same prediction on the output and spends the whole budget on every call. RTT weighs the prediction against its uncertainty first and sometimes takes less.
+- **One run of the network is enough.** Choosing and checking the step adds about 0.12 seconds to a call, whatever the network. RTT takes 1.2 to 1.5 times as long as the frozen network for the four deep ones, and 2.5 to 2.7 times for the two shallow ones.
+
+```bash
+python experiments/arxiv_architectures/run.py --download --models gcn --seeds 1    # one of the 18 runs, less than ten minutes on a laptop
+```
+
+### The whole method, from training to release decision
+
+The [first study](results/arxiv_cs2019/) runs the paper's own engine on computer-science papers: a 32-step network, 26 policies, and calls with shifted degrees, stale caches, noisy features and missing citations.
 
 ![(a) forest plot of the mean gain of thirteen policies: guarded fine-tuning 29.6, one-pass corrector 22.2, RTT 17.9, unguarded fine-tuning up to 49.1; (b) the loss increase that the worst labels could cause: at most 50 for every guaranteed policy, 220 to 1,900 for fine-tuned models without a guard; (c) gain by call size: RTT falls to zero in calls of 64 papers, the others keep theirs; (d) share of calls that get worse: 28% for the corrector at 64 papers, 0.2% for RTT](docs/figures/measured_arxiv_cs2019.png)
 
 | 768 calls of 512 papers | Gain, 10⁻³ nats [95% CI] | Calls that get worse | Largest loss under the worst labels, nats |
 |---|---:|---:|---:|
 | RTT | 17.9 [17.4, 18.5] | 3 | 0.047 |
-| RTT + corrector | 15.1 [14.4, 15.9] | 38 | 0.050 |
 | One-pass corrector | 22.2 [21.4, 22.9] | 10 | 0.050 |
 | Trust region | 5.1 [5.0, 5.2] | 0 | 0.005 |
 | Fine-tuned (PCT), guarded (400 other calls) | 29.6 [28.6, 30.7] | 0 | 0.050 |
 | Fine-tuned (PCT), no guard | 49.1 [48.0, 50.2] | 0 | 0.973 |
-| Fine-tuned, no guard | 34.7 [33.1, 36.3] | 72 | 1.941 |
-
-A call gets worse when its loss rises by more than 0.002 nats. PCT is positive-congruent training, which keeps the answers that today's model gets right.
 
 - **Every certificate held.** RTT released all 1,728 calls of the audit at the first check. A second run of the frozen network, made only for this comparison, found every one of them inside its certificate. The checker also rejected all 20,000 planted violations.
-- **The guard around a fine-tuned model gains the most** of all policies with a guarantee, and needs two model runs. With one run, the one-pass corrector gains more than RTT, and RTT has fewer calls that get worse.
-- **RTT declines when the evidence is thin.** In calls of 64 papers it changes 6 of 400 and makes one worse. The corrector makes 28% of them worse.
-- **The gain depends on the frozen network.** In a [second training run](results/arxiv_cs2019_seed2/) the network is better trained, and the update, which learns from the same papers, has little to add. RTT leaves 157 of 256 calls unchanged, gains 0.8 and makes 2 calls worse. The corrector gains 2.7 and makes 57 worse.
-- **No speed advantage here.** On one CPU core RTT takes 3.3 times as long as the frozen network, the guard 2.1 times. The 1.42 times of the paper is for a GPU and has not been measured with this repository.
+- **RTT holds back when the evidence is thin.** In calls of 64 papers it changes 6 of 400 and makes one worse. The corrector makes 28% of them worse.
+- **The guard around a fine-tuned model gains the most** of all policies with a guarantee, and needs two model runs. PCT is positive-congruent training, which keeps the answers that today's model gets right.
+- **The update has to learn from data that the frozen network has not seen.** Here it learned from the network's own training papers. In a [second training run](results/arxiv_cs2019_seed2/) there was little left to learn from them: RTT leaves 157 of 256 calls unchanged, gains 0.8 and makes 2 calls worse. The corrector gains 2.7 and makes 57 worse. The six networks above keep a year of papers aside for the update.
+- **Time.** On one CPU core RTT takes 3.3 times as long as the frozen network in this engine, and the guard 2.1 times. The 1.42 times of the paper is for a GPU and has not been measured with this repository.
 
-This is one graph and 1,100 audited papers. Read the differences between policies, not the absolute values: on the other half of the 2018 papers, used for development, RTT gained 28 and the corrector 36. [The records, all tables and what did not work](results/arxiv_cs2019/) are in the repository.
+The [records, all tables and what did not work](results/arxiv_cs2019/) are in the repository, and [EVIDENCE.md](docs/EVIDENCE.md) goes through the paper claim by claim.
 
 ```bash
-bash experiments/arxiv_cs2019/run_native.sh outputs/cs2019     # the whole study, about four hours on two CPU cores
+bash experiments/arxiv_cs2019/run_native.sh outputs/cs2019     # the whole first study, about four hours on two CPU cores
 ```
 
 ## How RTT works, in pictures
@@ -224,16 +256,16 @@ These figures plot the values reported in [arXiv:2609.34904](https://arxiv.org/a
 
 ## What is in the repository
 
-![Entry points, orchestration, the shared reference-tail engine and the native trajectory-tube backend, run artifacts, and checks and documentation](docs/figures/fig13_repo_map.png)
+![The output guard on top; below it the entry points, orchestration, the shared reference-tail engine and the native trajectory-tube engine, run artifacts, and checks and documentation](docs/figures/fig13_repo_map.png)
 
-**Figure 13.** How the code is organised. The shared engine runs all ten dataset profiles through the actual frozen continuation of each architecture; the native backend implements the ogbn-arxiv trajectory tube.
+**Figure 13.** How the code is organised. The guard stands on its own. The shared engine runs every dataset profile and the study over six architectures through the actual remaining layers of the network; the native engine implements the trajectory tube of the paper's main experiment.
 
 | Path | Content |
 |---|---|
 | [`src/rtt/guard.py`](src/rtt/guard.py) | The guard for any two classifiers, in one file |
 | [`src/rtt/core/`](src/rtt/core/) | The in-network engine: prices, admission, checker, calibration and audit |
-| [`src/rtt/`](src/rtt/) | A second engine that prices steps by running the remaining layers, for APPNP, GCNII, GRAND, GIN, ResNet-50 and an MLP |
-| [`experiments/`](experiments/) | Eleven dataset profiles, each with its own configuration, launcher and notes |
+| [`src/rtt/`](src/rtt/) | A second engine that prices steps by running the remaining layers, for GCN, GraphSAGE, APPNP, GCNII, GRAND, tanh diffusion, GIN, ResNet-50 and an MLP |
+| [`experiments/`](experiments/) | Eleven dataset profiles and [six frozen architectures](experiments/arxiv_architectures/), each with its own configuration, launcher and notes |
 | [`results/`](results/) | Records, tables and summaries measured with this code |
 | [`docs/`](docs/) | [Evidence for every claim](docs/EVIDENCE.md) · [method and equations](docs/NATIVE_ARXIV_METHOD.md) · [running the experiments](docs/REPRODUCING.md) · [data sources](docs/DATA_SOURCES.md) · [protocols](docs/DATASET_PROTOCOLS.md) · [clusters](docs/ARRHENIUS.md) |
 

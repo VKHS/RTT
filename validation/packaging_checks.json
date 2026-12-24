@@ -1,22 +1,22 @@
 {
-  "source_distribution": "reference_tail_trust-1.1.0.tar.gz",
-  "wheel": "reference_tail_trust-1.1.0-py3-none-any.whl",
+  "source_distribution": "reference_tail_trust-1.2.0.tar.gz",
+  "wheel": "reference_tail_trust-1.2.0-py3-none-any.whl",
   "backend": "setuptools.build_meta",
   "dataset_interfaces": 11,
   "full_configurations": 18,
   "profile_resolutions": 54,
-  "python_syntax": 116,
-  "shell_syntax": 17,
+  "python_syntax": 121,
+  "shell_syntax": 18,
   "benchmark_downloads": 0,
   "slurm_submissions": 0,
   "archives": [
     {
-      "file": "reference_tail_trust-1.1.0-py3-none-any.whl",
+      "file": "reference_tail_trust-1.2.0-py3-none-any.whl",
       "members": 69
     },
     {
-      "file": "reference_tail_trust-1.1.0.tar.gz",
-      "members": 265
+      "file": "reference_tail_trust-1.2.0.tar.gz",
+      "members": 313
     }
   ],
   "status": "PASS",

@@ -2,8 +2,8 @@
   "dataset_interfaces": 11,
   "full_configurations": 18,
   "profile_resolutions": 54,
-  "python_syntax": 116,
-  "shell_syntax": 17,
+  "python_syntax": 121,
+  "shell_syntax": 18,
   "benchmark_downloads": 0,
   "slurm_submissions": 0,
   "status": "PASS"

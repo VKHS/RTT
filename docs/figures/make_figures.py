@@ -2195,7 +2195,7 @@ def fig12_checker_cost():
 # fig13: repository map
 # --------------------------------------------------------------------------
 def fig13_repo_map():
-    d = Diagram(height=8.9)
+    d = Diagram(height=10.4)
     MONO = "DejaVu Sans Mono"
 
     def code(x, y, txt, size=8.9, color=INK, ha="left", va="top"):
@@ -2205,13 +2205,26 @@ def fig13_repo_map():
     def head(x, y, txt):
         d.text(x, y, txt, size=11.5, color=INK, ha="left", weight="semibold")
 
-    head(1.0, 86.0, "Entry points")
-    head(34.0, 86.0, "Orchestration")
-    head(67.0, 86.0, "Execution backends")
+    # the output guard, which stands on its own
+    d.box(1.0, 88.6, 128.0, 14.2, "aqua", None, None, lw=1.1)
+    d.text(2.2, 100.6, "Guard for any two classifiers", size=11.2, color=INK, ha="left", weight="semibold")
+    code(2.2, 98.6, "src/rtt/guard.py", size=8.6, color=INK2)
+    d.text(2.2, 92.9, "needs both predictions, nothing\nabout the models", size=9.2, color=INK2, ha="left", linespacing=1.35)
+    for k, (name, tag) in enumerate([("serve(p_today, p_new)", "a floor for every class and\na budget for every call"),
+                                     ("audit(losses)", "bounds the regression rate\nwhen labels arrive"),
+                                     ("Monitor", "raises an alarm while the\nservice runs"),
+                                     ("examples/", "four scripts and a notebook")]):
+        d.box(31.5 + 24.4 * k, 89.8, 23.2, 11.8, "white", None, None, lw=0.8, radius=0.8)
+        code(32.5 + 24.4 * k, 100.4, name, size=8.8)
+        d.text(32.5 + 24.4 * k, 97.6, tag, size=9.0, color=INK2, ha="left", va="top", linespacing=1.35)
+
+    head(1.0, 85.6, "Entry points of the method")
+    head(34.0, 85.6, "Orchestration")
+    head(67.0, 85.6, "Engines")
     entries = [
-        (72.0, "experiments/<dataset>/", "run.py · run.sh · config.json · README\n10 dataset directories, 17 configs\nprofiles: full · pilot · smoke"),
+        (72.0, "experiments/<name>/", "run.py · config.json · README\ndatasets, and six architectures\nprofiles: full · pilot · smoke"),
         (59.0, "rtt command", "rtt --list-datasets\nrtt inspect --config … --profile …\nrtt <stage> …"),
-        (46.0, "native ogbn-arxiv path", "experiments/ogbn_arxiv/run_native.py\nrun_rtt_iclr2027_arrhenius.py\n(compatibility wrappers)"),
+        (46.0, "native engine", "scripts/run_native_local.py\nexperiments/*/run_native.sh\nrun_rtt_iclr2027_arrhenius.py"),
         (33.0, "Arrhenius (Slurm)", "scripts/setup_arrhenius.sh\nscripts/arrhenius.sh\n<dataset>/run.sh smoke|prepare|pilot"),
     ]
     for y, title, body in entries:
@@ -2245,14 +2258,14 @@ def fig13_repo_map():
             d.text(xx + 0.8, yy + mh - 3.1, tag, size=8.5, color=INK2, ha="left", va="top",
                    linespacing=1.25)
 
-    module_grid(67.0, 58.5, 62.0, 26.0, "Shared reference-tail engine", "src/rtt/",
-                [("datasets/", "10 validated\nraw-data adapters"),
-                 ("models.py", "9 reference families:\ngraph diffusions,\nMLP, GIN, ResNet-50"),
+    module_grid(67.0, 58.5, 62.0, 25.6, "Shared reference-tail engine", "src/rtt/",
+                [("datasets/", "validated adapters\nfor eleven profiles"),
+                 ("models.py", "graph networks and\ndiffusions, GIN,\nMLP, ResNet-50"),
                  ("tent.py", "independent-call\nTent proposal"),
-                 ("adaptation.py", "candidate hull,\ngeometry, priced\nadmission"),
+                 ("adaptation.py", "candidates, slopes,\nexact prices,\nadmission, check"),
                  ("losses.py", "all-class prices,\nmasked losses,\nAP / AUC / F1"),
                  ("frontier.py", "continuous floor\nfrontier (Eq. 18)"),
-                 ("training.py", "incumbent, proposal\nand head fitting"),
+                 ("training.py", "frozen network,\nproposal, posterior,\nuncertainty"),
                  ("protocol.py", "label roles,\nconformal radii,\naudit summaries")], "blue")
     module_grid(67.0, 29.5, 62.0, 26.0, "Native trajectory tube", "src/rtt/core/",
                 [("models", "tanh diffusion\nincumbent (Eq. 5)"),
@@ -2284,12 +2297,13 @@ def fig13_repo_map():
     d.box(67.0, 2.0, 62.0, 24.0, "green", None, None, lw=1.0)
     d.text(68.2, 23.5, "Checks and documentation", size=10.8, color=INK, ha="left",
            weight="semibold")
-    code(68.2, 20.6, "tests/         16 modules: mathematics, models, adapters,\n"
-                     "               lifecycle, launchers (mocked Slurm)\n"
+    code(68.2, 20.4, "results/       call records and tables measured here\n"
+                     "tests/         mathematics, models, adapters, launchers,\n"
+                     "               and every measured number of the README\n"
+                     "docs/          evidence, method, data, protocols, clusters\n"
+                     "docs/figures/  the two scripts that draw every figure\n"
                      "validation/    captured environment, tests, packaging\n"
-                     "scripts/check_repository.py    interfaces, archives\n"
-                     "docs/          method, data, protocols, Arrhenius\n"
-                     "docs/figures/  make_figures.py draws every README figure\n"
+                     "scripts/       runners, exports, repository checks\n"
                      "CITATION.cff · SOURCE_PROVENANCE.json", size=8.4)
 
     # arrows

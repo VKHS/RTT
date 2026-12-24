@@ -17,8 +17,8 @@ Open work, the smallest items first. Anything here is a good reason to open an i
 | Item | Notes |
 |---|---|
 | The registered native study on ogbn-arxiv | Needs a GPU and the OGB download. Start from `configs/arxiv_recommended.json`, which carries over the settings that were measured on arXiv-CS-2019 |
-| The exact-reference-tail engine on the other nine profiles | `experiments/<name>/run.py`; Twitch, Facebook-100 and Elliptic are the smallest |
-| An update that learns from papers the frozen network has not seen | On arXiv-CS-2019 the gain varies from 0.8 to 17.9 between two training runs, because the update is trained on the papers of the network |
+| The exact-reference-tail engine on the other nine profiles | `experiments/<name>/run.py` with `--proposal frontier`, which worked for all six networks of [arxiv_architectures](../results/arxiv_architectures/); Twitch, Facebook-100 and Elliptic are the smallest |
+| Other fields of arXiv | One option of the builder, `{"archive": "astro-ph"}`; `experiments/arxiv_architectures/run.py --study` takes a changed copy of `study.json` |
 | More training seeds per dataset | `--seed` of `scripts/run_native_local.py`, with `--core` for a short run |
 | An incumbent whose interval factors stay small | Decides how much of the budget internal depths can use |
 
@@ -26,7 +26,7 @@ Open work, the smallest items first. Anything here is a good reason to open an i
 
 | Item | Notes |
 |---|---|
-| **Beat the one-pass corrector within one model run** | On [arXiv-CS-2019](../results/arxiv_cs2019/) RTT gains 17.9 and the corrector 22.2 at the same budget: the gate admits about half of it. Sharper uncertainty or useful steps at earlier depths could close the gap |
+| **Beat the one-pass corrector within one model run** | With the same prediction RTT keeps nearly all of the corrector's gain in [six architectures](../results/arxiv_architectures/), and cannot exceed it while only the last depth is open. A step at an earlier depth has to know something that the final embedding does not show |
 | **The guard in one model run** | Around a fine-tuned copy the guard gains 29.6 with two runs. A corrector that is trained to imitate its output needs one |
 | Exact prices at every depth of a linear tail (APPNP, SGC) | The tangent basis is exact there, so the terminal price applies at all depths |
 | Implicit differentiation through the admission solver | Replaces the fixed solver output in `GateReplay` |

@@ -44,12 +44,14 @@ The recipe was developed on the computer-science graph. There, on papers of 2018
 
 None of the 400 calls got worse for any network. That graph leaves much to gain, because its networks were trained on only 851 papers.
 
-Of the condensed-matter graph only the number of papers per year and class was looked at. The code, [`study.json`](study.json) and these questions were committed before any network was trained on it:
+Of the condensed-matter graph only the number of papers per year and class was looked at. The code, [`study.json`](study.json) and these questions were [committed](https://github.com/VKHS/RTT/commit/9faa0114a1eba7b6583726e2f02141fe2ee2143f) before any network was trained on it:
 
 1. Does RTT gain for each architecture and in each of three training runs, and how many calls get worse?
 2. How much of the gain of the one-pass corrector, which serves the same prediction inside the same budgets, does it keep?
 3. What does the same prediction do without a budget?
 4. Does every served call stay inside both budgets?
+
+The answers are in [results/arxiv_architectures](../../results/arxiv_architectures/).
 
 ## Run it
 
@@ -57,4 +59,4 @@ Of the condensed-matter graph only the number of papers per year and class was l
 python experiments/arxiv_architectures/run.py --out outputs/architectures --data-root data/arxiv_cs2019 --download --workers 2
 ```
 
-This downloads the data (260 MB), chains the 18 runs and writes the records and tables to `outputs/architectures/results`. Follow it with `tail -f outputs/architectures/logs/*.out`. Repeating the command resumes it. `--models gcn --seeds 1` runs one of them in a few minutes.
+This downloads the data (260 MB), chains the 18 runs and writes the records and tables to `outputs/architectures/results`. Follow it with `tail -f outputs/architectures/logs/*.out`. Repeating the command resumes it. All of it takes about three hours on two CPU cores; `--models gcn --seeds 1` is one of the runs and takes less than ten minutes. For another field of arXiv, change `archive` in a copy of `study.json` and pass it with `--study`.

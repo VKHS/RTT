@@ -183,7 +183,7 @@ Each dataset uses its own cache/output namespace. The scheduler freezes source a
 | `src/rtt/cli.py`, `hpc.py` | Local stage interface and Slurm orchestration |
 | `src/rtt/guard.py` | The probability floor for any two classifiers: `serve`, `audit`, `floor` |
 | `src/rtt/core/` | Modular native trajectory-tube implementation |
-| `examples/` | Two self-contained examples of the guard and a notebook |
+| `examples/` | Self-contained examples of the guard and of the in-network method, and a notebook |
 | `results/` | Records, tables and summaries measured with this code |
 | `scripts/`, `requirements/` | Setup, submission, local native runner, repository checks, dependency profiles |
 | `tests/`, `validation/` | Mathematical, model, data, lifecycle and launcher checks; captured validation evidence |

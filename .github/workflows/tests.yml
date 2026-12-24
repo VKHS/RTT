@@ -41,6 +41,7 @@ jobs:
       - name: Examples
         run: |
           python examples/replace_a_model.py
+          python examples/update_with_a_small_head.py
           python examples/collapsing_adaptation.py --fast
       - name: Distributions
         run: |

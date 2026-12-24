@@ -9,14 +9,14 @@ For every part of [the paper](https://arxiv.org/abs/2609.34904): where it lives 
 | **Tested** | Implemented and exercised by the test suite on generated fixtures; no benchmark run yet |
 | **In the paper** | Reported there; this repository has no code for it yet |
 
-Measurements use [arXiv-CS-2019](../experiments/arxiv_cs2019/), a second real citation graph that runs on a laptop. The paper's main audit is on ogbn-arxiv, which needs a GPU and the OGB download; its configuration is ready in [`configs/arxiv_recommended.json`](../configs/arxiv_recommended.json).
+Measurements use citation graphs built from the public arXiv snapshot, which run on a laptop: [computer science](../experiments/arxiv_cs2019/) for every stage of the native engine, and [condensed matter](../experiments/arxiv_architectures/) for six frozen architectures in the shared engine. The paper's main audit is on ogbn-arxiv, which needs a GPU and the OGB download; its configuration is ready in [`configs/arxiv_recommended.json`](../configs/arxiv_recommended.json).
 
 ## Guarantees
 
 | Paper | Code | Status here |
 |---|---|---|
-| G1, G2, G3: floor, call budget and ceiling of the served prediction (Table 1, Theorem 1) | `Checker`, `serve` in [`core/checker.py`](../src/rtt/core/checker.py) | **Measured**: every audited call is compared with the exact divergence of a full second run |
-| G1 and G2 for any two classifiers (Proposition 1(iv), Theorem 2(i)) | [`guard.py`](../src/rtt/guard.py) | **Measured** around two fine-tuned models on arXiv-CS-2019 and on two examples; property tests with adversarial updates |
+| G1, G2, G3: floor, call budget and ceiling of the served prediction (Table 1, Theorem 1) | `Checker`, `serve` in [`core/checker.py`](../src/rtt/core/checker.py); `ReferenceTailEngine` in [`adaptation.py`](../src/rtt/adaptation.py) | **Measured**: every audited call is compared with the exact divergence of a full second run, for seven frozen networks |
+| G1 and G2 for any two classifiers (Proposition 1(iv), Theorem 2(i)) | [`guard.py`](../src/rtt/guard.py) | **Measured** around two fine-tuned models on arXiv-CS-2019 and on three examples; property tests with adversarial updates |
 | G4, G5: regression rate, mean gain, negative flips (Theorems 3 and 4) | [`core/statistics.py`](../src/rtt/core/statistics.py), `reduce_suite` | **Measured** on the final-audit papers, once |
 | G6: slope coverage implies no loss increase (Lemma 6) | [`core/calibration.py`](../src/rtt/core/calibration.py) | **Measured**: radii per depth and member are in `radii.json` |
 | Selection of a member by a fixed sequence (Section 3.5) | `apply_selection` in [`core/gates.py`](../src/rtt/core/gates.py) | **Measured** |
@@ -33,7 +33,8 @@ The study on arXiv-CS-2019 opens only the last depth (its [notes](../experiments
 | Block step (Lemma 5) | [`core/solver.py`](../src/rtt/core/solver.py) | **Measured** as part of the policy |
 | Two-branch window solve (Lemma 4) | [`core/solver.py`](../src/rtt/core/solver.py) | **Tested** against a grid |
 | Hull-invariant features (Lemma 3) | `support_features` in [`core/proposals.py`](../src/rtt/core/proposals.py) | **Measured** invariance test (Table 18) |
-| Exact output frontier by water-filling (Theorem 2(i)) | [`frontier.py`](../src/rtt/frontier.py), [`core/geometry.py`](../src/rtt/core/geometry.py) | **Recomputed** for the worked examples; **Measured** with a cross-fitted posterior |
+| Exact output frontier by water-filling (Theorem 2(i)) | [`frontier.py`](../src/rtt/frontier.py), [`core/geometry.py`](../src/rtt/core/geometry.py) | **Recomputed** for the worked examples; **Measured** with a cross-fitted posterior, and as the target of every step in the six-architecture study |
+| Exact prices through the actual remaining layers (Table 6) | [`adaptation.py`](../src/rtt/adaptation.py) | **Measured** for GraphSAGE, GCN, APPNP, GCNII, GRAND and tanh diffusion at the last depth; **Tested** at earlier depths and for the other families |
 | Separation by cancellation and range (Proposition 2) | `experiments/paper_checks` | **Recomputed** exactly for the constructed instance; row groups **Measured** |
 | Planted label law (Table 11b) | `planted_partition_task` in [`core/tasks.py`](../src/rtt/core/tasks.py) | **Measured** at four levels of miscalibration with a short training budget: RTT takes no step there, unlike in the paper |
 | Placement of trust by certified efficiency (Section 3.3) | [`core/placement.py`](../src/rtt/core/placement.py) | **Measured** for the row blocks (`placement.json`); the choice of depths is **Tested** |
@@ -53,6 +54,7 @@ The study on arXiv-CS-2019 opens only the last depth (its [notes](../experiments
 | Table 18: checker | [`core/diagnostics.py`](../src/rtt/core/diagnostics.py) | **Measured** |
 | Table 3: eight proposals | v2, LoRA-16 and GPR-GNN in `core/baselines.py`; any module through `StateProposal` | **Tested**; Co-GNN, AMP, GTrans and Matcha are **In the paper** |
 | Tables 4 and 5: TSA and STEM | | **In the paper** |
+| Table 15: other frozen architectures | [`experiments/arxiv_architectures`](../experiments/arxiv_architectures/) | **Measured** for six architectures in 18 training runs: RTT gains in each of them. With the same prediction the one-pass corrector gains slightly more, unlike in the paper |
 | Tables 15 and 16: other graphs, molecules, images and tabular data | The nine other profiles under [`experiments/`](../experiments/) with the exact-reference-tail engine | **Tested** end to end on fixtures; adapters read the official formats |
 | Figure 8: monitored streams with an alarm | `Monitor` in [`guard.py`](../src/rtt/guard.py) | **Measured** on the simulated stream of [`examples/collapsing_adaptation.py`](../examples/collapsing_adaptation.py); the paper's 20 streams and the recalibration are **In the paper** |
 | Figure 10c: comparison with generic verifiers | | **In the paper** |

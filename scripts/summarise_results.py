@@ -2,6 +2,7 @@
 """Write the readable tables of an exported study.
 
     python scripts/summarise_results.py results/arxiv_cs2019      # writes TABLES.md there
+    python scripts/summarise_results.py results/arxiv_math2019    # the same for every run in seed1, seed2, ... and over all runs
 
 Every number is computed from the call records in the folder. ``export_results.py`` calls this
 at the end of an export.
@@ -170,9 +171,45 @@ def tables(folder: Path) -> str:
     return "\n\n".join(parts) + "\n"
 
 
+def difference(rows: list[dict], first: str, second: str) -> str:
+    """Gain of one policy minus that of another on the same calls."""
+    other = {r["call_id"]: float(r["gain"]) for r in of(rows, second)}
+    return gain([{"gain": float(r["gain"]) - other[r["call_id"]]} for r in of(rows, first)])
+
+
+def tables_over_runs(folder: Path) -> str:
+    """The main audit of several training runs, kept in the sub-folders seed1, seed2, ..."""
+    runs = sorted(folder.glob("seed*"))
+    calls = [read(run / "calls/audit_mixture.csv.gz") for run in runs]
+    config = json.loads((runs[0] / "config.json").read_text())["config"]
+    body, previous = [], None
+    for policy, (group, name) in POLICIES.items():
+        mine = [of(rows, policy) for rows in calls]
+        if not any(mine):
+            continue
+        if group != previous:
+            body.append([f"**{group}**", *[""] * (len(runs) + 2)])
+            previous = group
+        every = [r for rows in mine for r in rows]
+        body.append([name, *[gain(rows) if rows else "" for rows in mine], f"{worse(every)} of {len(every)}",
+                     f"{numbers(every, 'exact_S_plus').max():.3f}"])
+    head = ["Policy", *[f"Run {i}" for i in range(1, len(runs) + 1)], "Calls that get worse", "Largest loss under the worst labels"]
+    parts = ["# Tables over all training runs", "Written by [`scripts/summarise_results.py`](../../scripts/summarise_results.py) from "
+             "the records of the runs, whose own tables are in " + ", ".join(f"[{r.name}]({r.name}/TABLES.md)" for r in runs) + ".",
+             f"Mean gain in 10⁻³ nats per call with its 95% interval. Budgets: {config['H_plus']:g} nats per call and {config['H_row']:g} nat "
+             f"per row. A call gets worse when its loss rises by more than {config['zeta']:g} nats.",
+             table(head, body, "l" + "r" * (len(runs) + 2)),
+             "## RTT against the matched corrector", "RTT minus the one-pass corrector on the same calls: "
+             + ", ".join(f"{difference(rows, 'rtt_registered', 'corr_2hop')} in run {i}" for i, rows in enumerate(calls, 1)) + "."]
+    return "\n\n".join(parts) + "\n"
+
+
 def main(argv=None) -> None:
     for folder in map(Path, argv or sys.argv[1:]):
-        (folder / "TABLES.md").write_text(tables(folder))
+        runs = sorted(folder.glob("seed*"))
+        for run in runs:
+            (run / "TABLES.md").write_text(tables(run))
+        (folder / "TABLES.md").write_text(tables_over_runs(folder) if runs else tables(folder))
         print(f"{folder}/TABLES.md")
 
 

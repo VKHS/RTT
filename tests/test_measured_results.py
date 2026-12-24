@@ -78,15 +78,72 @@ def test_readable_tables_are_current(folder):
     assert module.tables(folder) == (folder / "TABLES.md").read_text()
 
 
+@pytest.fixture(scope="module")
+def architectures():
+    specification = importlib.util.spec_from_file_location("architectures", ROOT / "experiments/arxiv_architectures/run.py")
+    module = importlib.util.module_from_spec(specification)
+    specification.loader.exec_module(module)
+    folder = ROOT / "results/arxiv_architectures"
+    calls, runs = module.load(folder)
+    assert (folder / "TABLES.md").read_text() == module.tables(calls, runs)
+    assert json.loads((folder / "study.json").read_text()) == json.loads(module.STUDY.read_text())
+    return module, calls, runs
+
+
+def values(calls, key, **wanted):
+    return np.array([c[key] for c in calls if all(c[k] == v for k, v in wanted.items())])
+
+
+def test_architecture_study_is_complete_and_inside_its_budgets(architectures):
+    module, calls, runs = architectures
+    settings = json.loads(module.STUDY.read_text())
+    assert {(r["model"], r["seed"]) for r in runs} == {(m, s) for m in module.NAMES for s in (1, 2, 3)}
+    audited = settings["protocol"]["audit_calls"]
+    for run in runs:
+        assert run["status"] == "COMPLETE" and run["calls"] == audited
+        assert set(values(calls, "index", model=run["model"], seed=run["seed"], policy="rtt")) == set(range(audited))
+    for policy in ("rtt", "corrector"):
+        assert values(calls, "call_damage_bound", policy=policy).max() <= settings["adaptation"]["H_plus"]
+        assert values(calls, "row_damage_max", policy=policy).max() <= settings["adaptation"]["H_row"]
+
+
+def test_front_page_quotes_the_architecture_study_correctly(architectures):
+    module, calls, _ = architectures
+    text = measured_section()
+    for model, name in module.NAMES.items():
+        means = [1e3 * values(calls, "gain", policy="rtt", model=model, seed=seed).mean() for seed in (1, 2, 3)]
+        accuracy = [100 * values(calls, key, policy="rtt", model=model).mean() for key in ("accuracy_frozen", "accuracy_served")]
+        assert "| {} | {:.1f}% → {:.1f}% | {:.1f} ({:.1f} to {:.1f}) | {} | {:.3f} | {:.2f} |".format(
+            name, *accuracy, np.mean(means), min(means), max(means), int(values(calls, "worse", policy="rtt", model=model).sum()),
+            values(calls, "call_damage_bound", policy="rtt", model=model).max(),
+            values(calls, "call_damage_bound", policy="posterior", model=model).max()) in text, name
+    rise = []
+    for run in [{"policy": "rtt", "model": model, "seed": seed} for model in module.NAMES for seed in (1, 2, 3)]:
+        assert values(calls, "gain", **run).mean() > 0
+        rise.append(100 * (values(calls, "accuracy_served", **run).mean() - values(calls, "accuracy_frozen", **run).mean()))
+    assert min(rise) > 0 and f"by {min(rise):.1f} to {max(rise):.1f} points, and makes 1 of 7,200 calls worse" in (ROOT / "README.md").read_text()
+    worse = {policy: int(values(calls, "worse", policy=policy).sum()) for policy in ("rtt", "posterior")}
+    kept = values(calls, "gain", policy="rtt").mean() / values(calls, "gain", policy="corrector").mean()
+    assert worse["rtt"] == 1 and f"and 1 of {len(values(calls, 'gain', policy='rtt')):,} calls gets worse" in text
+    assert f"makes {worse['posterior']} calls worse" in text and f"RTT keeps {kept:.0%} of what" in text
+    assert f"up to {values(calls, 'call_damage_bound', policy='posterior').max():.1f} nats per call" in text
+    time, added = {}, {}
+    for model in module.NAMES:
+        passes, seconds = (values(calls, key, policy="rtt", model=model) for key in ("frozen_passes", "frozen_seconds"))
+        time[model], added[model] = float(np.median(passes)), float(np.median(seconds * (passes - 1)))
+    assert all(abs(seconds - 0.12) < 0.011 for seconds in added.values()) and "adds about 0.12 seconds to a call" in text
+    shallow, deep = [[v for m, v in time.items() if (m in ("graphsage", "gcn")) is flag] for flag in (True, False)]
+    assert "RTT takes {:.1f} to {:.1f} times as long".format(min(deep), max(deep)) in text
+    assert "and {:.1f} to {:.1f} times for the two shallow ones".format(min(shallow), max(shallow)) in text
+
+
 # name in the README: (records, policy)
 README_ROWS = {
     "RTT": ("audit_mixture", "rtt_registered"),
-    "RTT + corrector": ("audit_mixture", "rtt_plus_corrector"),
     "One-pass corrector": ("audit_mixture", "corr_2hop"),
     "Trust region": ("audit_mixture", "tr_matched"),
     "Fine-tuned (PCT), guarded (400 other calls)": ("audit_call_size", "guard_ft_pct"),
     "Fine-tuned (PCT), no guard": ("audit_mixture", "ft_pct"),
-    "Fine-tuned, no guard": ("audit_mixture", "ft_same_labels"),
 }
 
 
@@ -141,9 +198,6 @@ def test_statements_of_the_readme_follow_from_the_records(mixture):
     for policy, phrase in (("rtt_registered", "RTT takes {:.1f} times"), ("guard_ft_pct", "the guard {:.1f} times")):
         ratio = [float(r["latency_ratio"]) for r in records("audit_call_size") if r["policy"] == policy and r["nq"] == "512"]
         assert phrase.format(np.median(ratio)) in text
-    development = records("development")
-    means = [1e3 * np.mean([float(r["gain"]) for r in development if r["policy"] == p]) for p in ("rtt_Hrow1", "corr_Hrow1")]
-    assert "RTT gained {:.0f} and the corrector {:.0f}".format(*means) in text
     planted = json.loads((STUDY / "summary.json").read_text())["checker"]
     planted = next(c["result"] for c in planted if c["test"] == "checker_planted")
     assert planted["damage_rejected"] + planted["row_rejected"] == planted["damage_planted"] + planted["row_planted"] == 20_000

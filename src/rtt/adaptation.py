@@ -107,9 +107,11 @@ class DepthAdapter(nn.Module):
 
     def estimate(self, state, candidates, units, pullback):
         """Slope field of every row and the variance of its error; the field is the pulled-back posterior."""
-        features = torch.cat((row_features(state), self.support_features(candidates)), dim=1)
+        moving = candidates.flatten(2).abs().amax(dim=(0, 2)) > 0            # the other rows have no slope to be wrong about
+        features = torch.cat((row_features(state[moving]), self.support_features(candidates[:, moving])), dim=1)
         spatial_size = state[0, 0].numel() if state.ndim > 2 else 1
-        variance = (F.softplus(self.variance(features)).squeeze(1) + self.covariance_floor)
+        variance = state.new_zeros(len(state)).masked_scatter(
+            moving, F.softplus(self.variance(features)).squeeze(1) + self.covariance_floor)
         return pullback, variance / (max(1, units) * spatial_size) ** 2
 
 

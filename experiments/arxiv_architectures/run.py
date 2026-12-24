@@ -78,7 +78,7 @@ def read_runs(out: Path) -> tuple[list[dict], list[dict]]:
                                   "worse": int(-part["gain"] > 0.002), "call_damage_bound": part["call_damage_bound"],
                                   "row_damage_max": part["row_damage_max"], "accuracy_frozen": record["reference_metrics"]["accuracy"],
                                   "accuracy_served": part["metrics"]["accuracy"], "mode": part.get("mode", ""),
-                                  "frozen_passes": part["latency_seconds"] / frozen if "latency_seconds" in part else ""})
+                                  "frozen_seconds": frozen, "frozen_passes": part["latency_seconds"] / frozen if "latency_seconds" in part else ""})
     return calls, runs
 
 
@@ -98,37 +98,64 @@ def interval(values) -> str:
 
 
 def tables(calls: list[dict], runs: list[dict]) -> str:
-    def rows(**wanted):
-        return [c for c in calls if all(c[key] == value for key, value in wanted.items())]
+    from rtt.core.statistics import clopper_pearson_upper
+    seeds = sorted({r["seed"] for r in runs})
+    models = [m for m in NAMES if any(r["model"] == m for r in runs)]
 
-    def column(name, part):
-        return np.array([float(c[name]) for c in part])
+    def column(name, **wanted):
+        return np.array([float(c[name]) for c in calls if all(c[key] == value for key, value in wanted.items())])
 
-    seeds = len({r["seed"] for r in runs})
-    text = ["# Tables", "", "Written by [`run.py`](../../experiments/arxiv_architectures/run.py) from the call records in this folder. "
-            "Gains are in 10⁻³ nats per call. A call gets worse when its loss rises by more than 0.002 nats.", "",
-            f"## All calls, {seeds} training runs together", "",
-            "| Frozen network | Accuracy, frozen → RTT | RTT | One-pass corrector | Same posterior, no budget | Calls that get worse: RTT, corrector, no budget | "
-            "Largest loss under the worst labels, nats: RTT, no budget | Time of RTT, in frozen runs |",
-            "|---|---:|---:|---:|---:|---:|---:|---:|"]
-    for model in (m for m in NAMES if rows(model=m)):
-        rtt, corrector, free = (rows(model=model, policy=p) for p in POLICIES)
-        text.append("| {} | {:.1f}% → {:.1f}% | {} | {} | {} | {} | {:.3f}, {:.2f} | {:.2f} |".format(
-            NAMES[model], 100 * column("accuracy_frozen", rtt).mean(), 100 * column("accuracy_served", rtt).mean(),
-            *(interval(column("gain", part)) for part in (rtt, corrector, free)),
-            ", ".join(f"{int(column('worse', part).sum())} of {len(part)}" for part in (rtt, corrector, free)),
-            column("call_damage_bound", rtt).max(), column("call_damage_bound", free).max(), np.median(column("frozen_passes", rtt))))
-    text += ["", "## Run by run", "", "| Frozen network | Seed | Member | Radius | RTT | Worse | Corrector | Worse | Unchanged calls |",
-             "|---|---:|---|---:|---:|---:|---:|---:|---:|"]
-    for run_ in sorted(runs, key=lambda r: (list(NAMES).index(r["model"]), r["seed"])):
-        rtt, corrector = (rows(model=run_["model"], seed=run_["seed"], policy=p) for p in POLICIES[:2])
-        text.append(f"| {NAMES[run_['model']]} | {run_['seed']:.0f} | {run_['selected']} | {run_['radius']:.2f} | {interval(column('gain', rtt))} | "
-                    f"{int(column('worse', rtt).sum())} | {interval(column('gain', corrector))} | {int(column('worse', corrector).sum())} | "
-                    f"{sum(c['mode'] in ('NO_STEP', 'F') for c in rtt)} |")
+    def over_runs(model, policy):
+        means = [1e3 * column("gain", model=model, policy=policy, seed=seed).mean() for seed in seeds]
+        return f"{np.mean(means):.1f}" + (f" ({min(means):.1f} to {max(means):.1f})" if len(seeds) > 1 else "")
+
+    def row(*cells):
+        return "| " + " | ".join(map(str, cells)) + " |"
+
+    text = ["# Tables", "", "Written by [`run.py`](../../experiments/arxiv_architectures/run.py) from the records in this folder. Gains are in "
+            "10⁻³ nats per call. A call gets worse when its loss rises by more than 0.002 nats. *No budget* serves the prediction that RTT and "
+            "the corrector use as it is.", "",
+            "## Gain", "", f"Mean over {len(seeds)} training runs with {len(column('gain')) // len(runs) // len(POLICIES)} calls each, and the lowest and the "
+            "highest run.", "",
+            row("Frozen network", "Accuracy, frozen → RTT", "RTT", "One-pass corrector", "No budget", "Part of the corrector's gain that RTT keeps"),
+            "|---|---:|---:|---:|---:|---:|"]
+    for model in models:
+        text.append(row(NAMES[model], "{:.1f}% → {:.1f}%".format(*(100 * column(key, model=model, policy="rtt").mean()
+                                                                   for key in ("accuracy_frozen", "accuracy_served"))),
+                        *(over_runs(model, policy) for policy in POLICIES),
+                        f"{column('gain', model=model, policy='rtt').mean() / column('gain', model=model, policy='corrector').mean():.0%}"))
+    text += ["", "## Harm", "", "Calls that get worse with a 95% upper bound on their rate, the largest loss of a call, and the largest loss that the worst "
+             "labels could cause.", "",
+             row("Frozen network", "RTT: worse", "Rate at most", "Corrector: worse", "No budget: worse", "Largest loss: RTT", "No budget",
+                 "Worst labels: RTT", "No budget"), "|---|---:|---:|---:|---:|---:|---:|---:|---:|"]
+    for model in models:
+        events, n = {p: int(column("worse", model=model, policy=p).sum()) for p in POLICIES}, len(column("gain", model=model, policy="rtt"))
+        text.append(row(NAMES[model], f"{events['rtt']} of {n:,}", f"{clopper_pearson_upper(events['rtt'], n, 0.05):.2%}", events["corrector"],
+                        events["posterior"], *(f"{max(0.0, -column('gain', model=model, policy=p).min()):.3f}" for p in ("rtt", "posterior")),
+                        f"{column('call_damage_bound', model=model, policy='rtt').max():.3f}",
+                        f"{column('call_damage_bound', model=model, policy='posterior').max():.2f}"))
+    total = {p: int(column("worse", policy=p).sum()) for p in POLICIES}
+    text.append(row("**All**", f"{total['rtt']} of {len(column('gain', policy='rtt')):,}", "", total["corrector"], total["posterior"], *[""] * 4))
+    text += ["", "## Time", "", "Median over the calls. One run of the frozen network in seconds, and what a policy takes from the call to its released "
+             "prediction, in such runs.", "", row("Frozen network", "One run, seconds", "RTT", "One-pass corrector"), "|---|---:|---:|---:|"]
+    text += [row(NAMES[model], f"{np.median(column('frozen_seconds', model=model, policy='rtt')):.2f}",
+                 *(f"{np.median(column('frozen_passes', model=model, policy=policy)):.2f}" for policy in POLICIES[:2])) for model in models]
+    text += ["", "## Run by run", "", "Mean gain with its 95% interval. The radius belongs to the calibrated uncertainty, and *selected* says whether the policy "
+             "passed on the selection papers.", "",
+             row("Frozen network", "Seed", "Selected", "Radius", "Accuracy, frozen → RTT", "RTT", "Worse", "One-pass corrector", "Worse", "Calls left unchanged"),
+             "|---|---:|---|---:|---:|---:|---:|---:|---:|---:|"]
+    for run_ in sorted(runs, key=lambda r: (models.index(r["model"]), r["seed"])):
+        mine = {"model": run_["model"], "seed": run_["seed"]}
+        modes = [c["mode"] for c in calls if c["policy"] == "rtt" and all(c[k] == v for k, v in mine.items())]
+        text.append(row(NAMES[run_["model"]], f"{run_['seed']:.0f}", "no" if run_["selected"] == "none" else "yes", f"{run_['radius']:.2f}",
+                        "{:.1f}% → {:.1f}%".format(*(100 * column(key, policy="rtt", **mine).mean() for key in ("accuracy_frozen", "accuracy_served"))),
+                        *(cell for policy in POLICIES[:2] for cell in (interval(column("gain", policy=policy, **mine)),
+                                                                       int(column("worse", policy=policy, **mine).sum()))),
+                        sum(mode in ("NO_STEP", "F") for mode in modes)))
     return "\n".join(text) + "\n"
 
 
-def collect(out: Path, destination: Path, commit: str) -> None:
+def collect(out: Path, destination: Path, commit: str, study: Path = STUDY) -> None:
     calls, runs = read_runs(out)
     destination.mkdir(parents=True, exist_ok=True)
     text = io.StringIO()
@@ -142,7 +169,7 @@ def collect(out: Path, destination: Path, commit: str) -> None:
         writer.writeheader()
         writer.writerows(runs)
     (destination / "TABLES.md").write_text(tables(*load(destination)))
-    (destination / "study.json").write_bytes(STUDY.read_bytes())
+    (destination / "study.json").write_bytes(study.read_bytes())
     import torch
     (destination / "environment.json").write_text(json.dumps({
         "commit": commit, "machine": platform.machine(), "numpy": np.__version__, "platform": platform.platform(),
@@ -184,7 +211,7 @@ def main(argv=None) -> int:
             failed |= "FAILED" in line
     commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip() or "unknown"
     results = args.results or args.out / "results"
-    collect(args.out, results, commit)
+    collect(args.out, results, commit, args.study)
     pack(args.out)
     print((results / "TABLES.md").read_text())
     return int(failed)

@@ -6,7 +6,7 @@
   "cuda_available": false,
   "gpu": null,
   "numerical_status": "research_float64_output_checks_not_formally_validated_arithmetic",
-  "checked_utc": "2026-12-24T05:22:57+00:00",
+  "checked_utc": "2026-12-24T12:22:10+00:00",
   "packages": {
     "torch": "2.16.0",
     "numpy": "2.5.5",

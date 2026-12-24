@@ -39,6 +39,8 @@ The recipe was developed on the computer-science graph only. There, on developme
 
 Each training run divides the papers of 2017 and 2018 anew, trains every part from scratch and audits 256 calls of 512 papers. The first run also audits 160 calls of every component. The other two use [`replicate_config.json`](replicate_config.json) to save time: 8 calls of every component, no further correctors beside the matched one, one fine-tuned copy instead of two, and no cross-fitted posterior. This shortening was decided while the first run was still training, before any selection or audit call.
 
+The runs are under way. Their records and the answers will be in the [results folder](../../results/).
+
 ## Run it
 
 ```bash
