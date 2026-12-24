@@ -23,7 +23,9 @@ Choosing the two numbers:
 
 In a [study of 24 updates](../results/guard_updates/) on images and texts, 0.05 per call and 0.5 per row kept 69% of the accuracy that good updates gain, and no broken update cost more than 0.2 points. With 0.1 and 1.0 it was 88%, and up to 3.4 points. A model that is already confident needs a larger budget before its answers change.
 
-Tune both on development data, freeze them, and then measure fresh calls with `guard.audit`, which returns a bound on the regression rate and a lower bound on the mean gain.
+For a language model that writes, one token is one call, and there is one number to choose. `guard.NextToken(today, budget=h)` goes into `generate` of Hugging Face transformers, and the perplexity of any text is then at most `exp(h)` times what it is today. [`guard_a_language_model.py`](../examples/guard_a_language_model.py) measures two of your own models on your own text files.
+
+Tune the budgets on development data, freeze them, and then measure fresh calls with `guard.audit`, which returns a bound on the regression rate and a lower bound on the mean gain.
 
 ## 2. Bring your own internal update
 

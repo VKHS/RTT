@@ -14,6 +14,7 @@ import argparse
 import csv
 import gzip
 import json
+import math
 from pathlib import Path
 import sys
 
@@ -211,6 +212,66 @@ def updates(folder: Path = ROOT / "results/guard_updates") -> None:
     fig.legend(marks, list(source.UPDATES.values()), ncol=3, loc="center", bbox_to_anchor=(0.53, 0.945), fontsize=10.8, columnspacing=2.4,
                handletextpad=0.6, labelspacing=0.45)
     save(fig, "measured_updates.png")
+
+
+# --------------------------------------------------------------------------
+def language(folder: Path = ROOT / "results/language_model") -> None:
+    """What fine-tuned language models gain and forget, with a floor under every token and without."""
+    import importlib.util
+    specification = importlib.util.spec_from_file_location("language_model", ROOT / "experiments/language_model/run.py")
+    source = importlib.util.module_from_spec(specification)
+    specification.loader.exec_module(source)
+    records, study = source.read(folder)
+    summary, main = source.Summary(records), study["main"]
+    titles = {"titles": "learned titles of papers", "reviews": "learned film reviews", "speeches": "learned speeches", "rounded": "weights rounded to 3 bits"}
+    texts = list(source.TEXTS)
+    fig = plt.figure(figsize=(WIDTH, 4.3))
+    left, width, gap = 0.112, 0.146, 0.012
+    limits = [np.exp(f(summary.change(u, t, "new").mean() for u in summary.updates for t in texts)) for f in (min, max)]
+    for k, update in enumerate(summary.updates):
+        axis = fig.add_axes((left + k * (width + gap), 0.165, width, 0.585))
+        axis.axvspan(1e-3, math.exp(main), color="#e3effc", lw=0, zorder=0)
+        axis.axvline(1, color=INK3, lw=1.1, zorder=1)
+        axis.axvline(math.exp(main), color=BLUE, lw=1.3, ls=(0, (4, 3)), zorder=2)
+        for row, text in enumerate(texts):
+            y = len(texts) - 1 - row
+            new, guarded = (np.exp(summary.change(update, text, policy)) for policy in ("new", f"guard_{main:g}"))
+            middle = [np.exp(np.log(v).mean()) for v in (new, guarded)]
+            axis.plot(middle, [y, y], color="#c9c9c9", lw=2.2, zorder=2, solid_capstyle="round")
+            axis.plot(middle[0], y, "o", ms=9, color="white", mec=ORANGE, mew=2.1, zorder=4)
+            axis.plot(middle[1], y, "o", ms=9, color=BLUE, mec="white", mew=1.0, zorder=5)
+            if text == update:
+                axis.text(limits[1] * 1.28, y, "learned", ha="right", va="center", fontsize=9.6, color=INK2, style="italic")
+        axis.set(xscale="log", ylim=(-0.6, len(texts) - 0.4), yticks=range(len(texts)), yticklabels=[source.TEXTS[t] for t in reversed(texts)] if not k else [])
+        axis.set_xticks([0.1, 1 / 3, 1, 3, 10], ["÷10", "÷3", "same", "×3", "×10"], fontsize=9.6)
+        axis.set_xlim(limits[0] / 1.35, limits[1] * 1.35)
+        axis.minorticks_off()
+        axis.tick_params(axis="y", length=0)
+        axis.set_title(titles[update], fontsize=11, fontweight="semibold", loc="left", pad=7)
+    middle = left + 2 * width + 1.5 * gap
+    fig.text(middle, 0.03, "perplexity against today's model", ha="center", fontsize=11.5, color=INK2)
+    fig.text(0.012, 0.955, "(a)  What each update does to five kinds of text", fontsize=12.5, fontweight="semibold", va="center")
+    marks = [plt.Line2D([], [], marker="o", ls="", ms=8.5, color="white", mec=ORANGE, mew=2.1), plt.Line2D([], [], marker="o", ls="", ms=8.5, color=BLUE, mec="white"),
+             plt.Line2D([], [], color=BLUE, lw=1.3, ls=(0, (4, 3)))]
+    fig.legend(marks, ["the update", "behind the guard", f"limit for any text: +{100 * (math.exp(main) - 1):.1f}%"], ncol=3, loc="center",
+               bbox_to_anchor=(middle, 0.868), fontsize=10.6, columnspacing=1.8, handletextpad=0.5)
+
+    right = fig.add_axes((0.805, 0.165, 0.185, 0.585))
+    learned = [u for u in summary.updates if u in texts]
+    place = np.arange(len(study["budgets"]))
+    for who, colour, marker in (("average", INK2, "s"), ("guard", BLUE, "o")):
+        kept = [100 * np.mean([summary.kept(u, f"{who}_{h:g}").mean() for u in learned]) for h in study["budgets"]]
+        right.plot(place, kept, color=colour, lw=2, marker=marker, ms=7, mec="white", mew=0.9, zorder=4)
+        right.text(place[2] + (0.0 if who == "guard" else 0.35), kept[2] + (9 if who == "guard" else -11), who, ha="right" if who == "guard" else "left",
+                   fontsize=10.8, color=colour, fontweight="semibold")
+    grid_y(right)
+    chosen = study["budgets"].index(main)
+    right.axvspan(chosen - 0.3, chosen + 0.3, color="#e3effc", lw=0, zorder=0)
+    right.set(ylim=(0, 100), xlim=(-0.4, len(place) - 0.6), xticks=place, ylabel="gain kept on the new text (%)")
+    right.set_xticklabels([f"+{100 * (math.exp(h) - 1):.0f}%" for h in study["budgets"]], fontsize=9.6)
+    fig.text(0.8975, 0.03, "limit for any text", ha="center", fontsize=11.5, color=INK2)
+    fig.text(0.765, 0.955, "(b)  You choose the limit", fontsize=12.5, fontweight="semibold", va="center")
+    save(fig, "measured_language.png")
 
 
 # --------------------------------------------------------------------------
@@ -522,7 +583,7 @@ def social() -> None:
 
 
 # --------------------------------------------------------------------------
-FIGURES = {"digits": digits, "motion": motion, "updates": updates, "stream": stream, "study": study, "mathematics": mathematics, "recipe": recipe, "architectures": architectures, "social": social}
+FIGURES = {"digits": digits, "motion": motion, "updates": updates, "language": language, "stream": stream, "study": study, "mathematics": mathematics, "recipe": recipe, "architectures": architectures, "social": social}
 
 
 def main(argv=None) -> None:

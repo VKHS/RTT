@@ -17,6 +17,7 @@ A new model is better on average and worse somewhere. RTT lets you serve it anyw
 - **Every prediction keeps a floor.** No class of any item falls below a fixed share of the probability it has today.
 - **Every call has a worst case.** Its average loss can rise by at most the budget you set, whatever the true labels turn out to be.
 - **It holds for any update.** Retrained, fine-tuned, quantised, adapted at test time or simply broken. No labels are needed.
+- **It holds for language models too.** With a floor under every next token, no text can get harder by more than you allow.
 
 ![(a) accuracy per handwritten digit for the model today, the new model and the guarded new model; the new model gets no 8 right; (b) loss increase of the images that get worse, most harmed first; the new model harms single images by up to 9 nats, the guarded one by at most 0.5](docs/figures/measured_replace_a_model.png)
 
@@ -37,11 +38,12 @@ python examples/replace_a_model.py --repeats 20   # the same over 20 random spli
 
 Over 20 random splits the guarded model has the lowest log-loss in all 20 and the highest accuracy in 19. On [four public data sets](#good-updates-and-broken-ones), broken updates that cost up to 61 points of accuracy cost at most 0.2 behind the guard, and good ones keep most of what they gain.
 
-**Contents.** [Guard your own update](#guard-your-own-update) · [Good and broken updates](#good-updates-and-broken-ones) · [The idea of the paper](#the-idea-of-the-paper-no-second-model-run) · [Measured here](#measured-with-this-repository) · [How it works, in pictures](#how-rtt-works-in-pictures) · [Reported in the paper](#results-reported-in-the-paper) · [The repository](#what-is-in-the-repository) · [Build on it](#build-on-it) · [Citation](#citation)
+**Contents.** [Guard your own update](#guard-your-own-update) · [Good and broken updates](#good-updates-and-broken-ones) · [Language models](#a-language-model-that-learns-something-new) · [The idea of the paper](#the-idea-of-the-paper-no-second-model-run) · [Measured here](#measured-with-this-repository) · [How it works, in pictures](#how-rtt-works-in-pictures) · [Reported in the paper](#results-reported-in-the-paper) · [The repository](#what-is-in-the-repository) · [Build on it](#build-on-it) · [Citation](#citation)
 
 | Your update | What to use | What it costs |
 |---|---|---|
 | Another model: retrained, fine-tuned, compressed or adapted | [`rtt.guard`](#guard-your-own-update) around the two predictions | one run of each model |
+| A fine-tuned language model | [`guard.NextToken`](#a-language-model-that-learns-something-new) while it writes | one run of each model for every token |
 | A small head that learned from new labels, on a network that stays as it is | [`rtt.guard`](examples/update_with_a_small_head.py) around the head | one run and a matrix product |
 | A step inside a frozen graph network | [the method of the paper](#the-idea-of-the-paper-no-second-model-run) | 1.2 to 1.5 runs of a deep network |
 
@@ -59,6 +61,8 @@ served.fallback                    # True if the update was unusable: today's mo
 ```
 
 `pip install git+https://github.com/VKHS/RTT` is enough for this. `row_budget = h` keeps every class above `exp(-h)` times its probability today, so `0.5` keeps 61%. `call_budget` is the largest average loss increase you accept for a call. The guard spends that budget where the update claims the most and moves each row as far towards the update as its floor allows.
+
+**Why does it hold for any update?** A row that may spend `h` nats is served as `max(p_today, p_new / ρ) / e^h`, with ρ chosen so that the probabilities sum to one. So every class keeps at least `p_today / e^h`, whatever `p_new` says.
 
 One prediction, while the new model wanders from good to broken:
 
@@ -100,7 +104,7 @@ Test-time adaptation keeps changing a model that is already serving. Here it hel
 
 Over 20 models and streams the unguarded model ends 0.17 nats worse than today's and sets off the alarm every time. Guarded, it ends 0.03 better, no call loses more than 0.05, and the alarm goes off in the four streams where about a fifth of the later calls lose over 0.02.
 
-More to run: [`collapsing_adaptation.py`](examples/collapsing_adaptation.py) reproduces this in under a minute (`--repeats 20` for the 20 streams), [`replace_a_model.ipynb`](examples/replace_a_model.ipynb) is the digit example as a notebook in which you can try to break the guarantee, [`update_with_a_small_head.py`](examples/update_with_a_small_head.py) updates a frozen network without a second one, and [`in_network.py`](examples/in_network.py) runs the method of the paper inside a small graph network, from training to certificate.
+More to run: [`collapsing_adaptation.py`](examples/collapsing_adaptation.py) reproduces this in under a minute (`--repeats 20` for the 20 streams), [`replace_a_model.ipynb`](examples/replace_a_model.ipynb) is the digit example as a notebook in which you can try to break the guarantee, [`update_with_a_small_head.py`](examples/update_with_a_small_head.py) updates a frozen network without a second one, [`guard_a_language_model.py`](examples/guard_a_language_model.py) compares two language models of your own, and [`in_network.py`](examples/in_network.py) runs the method of the paper inside a small graph network, from training to certificate.
 
 ### Questions
 
@@ -108,7 +112,7 @@ More to run: [`collapsing_adaptation.py`](examples/collapsing_adaptation.py) rep
 
 **Why not average the two models?** An average keeps a floor too, but it spends the budget on all items and classes alike. The guard spends it where the update claims the most. That is the difference between 21% and 69% of the gained accuracy above.
 
-**What does it cost?** Both models run, plus the guard: 11 ms for 1,000 rows of 10 classes, 0.3 s for 1,000 rows of 1,000 classes, on one CPU core. A row can be any distribution over classes, also the next-token distribution of a language model.
+**What does it cost?** Both models run, plus the guard: 11 ms for 1,000 rows of 10 classes, 0.3 s for 1,000 rows of 1,000 classes, on one CPU core. One next token out of 50,257, the vocabulary of GPT-2, takes 10 ms.
 
 **Does the update have to be a second network?** No. A small head on the last hidden layer of today's network learns from new labelled data, and its serving cost is one matrix product. On the digits, over 20 splits, a guarded head that has seen 600 new images raises the accuracy from 92.7% to 94.3%. With only 20 images the head alone would drop to 89.0% and make single calls 0.78 nats worse. Guarded, it stays at 92.3% and within 0.05 ([`update_with_a_small_head.py`](examples/update_with_a_small_head.py)` --repeats 20`).
 
@@ -292,7 +296,7 @@ These figures plot the values reported in [arXiv:2609.34904](https://arxiv.org/a
 | [`src/rtt/guard.py`](src/rtt/guard.py) | The guard for any two classifiers, in one file |
 | [`src/rtt/core/`](src/rtt/core/) | The in-network engine: prices, admission, checker, calibration and audit |
 | [`src/rtt/`](src/rtt/) | A second engine that prices steps by running the remaining layers, for GCN, GraphSAGE, APPNP, GCNII, GRAND, tanh diffusion, GIN, ResNet-50 and an MLP |
-| [`experiments/`](experiments/) | Eleven dataset profiles, [six frozen architectures](experiments/arxiv_architectures/) and [the guard around 24 updates](experiments/guard_updates/), each with its own configuration, launcher and notes |
+| [`experiments/`](experiments/) | Eleven dataset profiles, [six frozen architectures](experiments/arxiv_architectures/), [the guard around 24 updates](experiments/guard_updates/) and [around a language model](experiments/language_model/), each with its own configuration, launcher and notes |
 | [`results/`](results/) | Records, tables and summaries measured with this code |
 | [`docs/`](docs/) | [Evidence for every claim](docs/EVIDENCE.md) · [method and equations](docs/NATIVE_ARXIV_METHOD.md) · [running the experiments](docs/REPRODUCING.md) · [data sources](docs/DATA_SOURCES.md) · [protocols](docs/DATASET_PROTOCOLS.md) · [clusters](docs/ARRHENIUS.md) |
 

@@ -68,6 +68,17 @@ A second audit with 400 fresh calls of every size: gain and share of calls that 
 | Ungated update | 91.8 [86.5, 97.2], 1.2% | 85.3 [81.5, 89.1], 0.0% | 87.8 [85.2, 90.4], 0.0% | 90.7 [88.7, 92.7], 0.0% |
 | Calls that RTT leaves unchanged | 391 | 313 | 11 | 0 |
 
+## A bolder gate
+
+RTT with fractions of its calibrated radius, on other fresh calls. Budgets and checker are the same. The budget spent is the median loss increase that the worst labels could cause.
+
+| Policy | 512 rows: gain | 512 rows: calls that get worse | 512 rows: budget spent | 64 rows: gain | 64 rows: calls that get worse | 64 rows: budget spent |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| RTT, calibrated radius | 91.3 [88.4, 94.2] | 0 of 200 | 0.038 | 1.6 [0.0, 3.2] | 0 of 200 | 0.000 |
+| RTT, 0.5 of the radius | 96.9 [93.9, 99.9] | 0 of 200 | 0.042 | 60.0 [52.4, 67.6] | 4 of 200 | 0.019 |
+| RTT, 0.25 of the radius | 98.4 [95.3, 101.5] | 0 of 200 | 0.043 | 91.3 [83.8, 98.8] | 4 of 200 | 0.039 |
+| One-pass corrector, 2 hops | 101.9 [98.4, 105.3] | 0 of 200 | 0.050 | 101.8 [93.1, 110.4] | 5 of 200 | 0.050 |
+
 ## Release rule
 
 Upper bounds at 95% for the rates, a lower bound for the mean gain. A rate passes below 2%, the gain above 3.

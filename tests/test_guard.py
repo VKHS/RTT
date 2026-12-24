@@ -105,6 +105,23 @@ def test_a_served_row_is_the_larger_of_today_and_the_scaled_update():
     assert np.allclose(price[5:], price[5], rtol=1e-6) and price[:5].max() < price[5]
 
 
+@pytest.mark.parametrize("dtype", [torch.float64, torch.float32])
+def test_rows_that_share_no_budget_are_solved_like_a_call(dtype):
+    """Without competition for the call budget one sort has to give what the search over the call gives."""
+    generator = np.random.default_rng(9)
+    for classes, spread in ((2, 1.0), (12, 0.05), (200, 0.3), (400, 3.0)):
+        today, update = generator.dirichlet(np.ones(classes), 30), generator.dirichlet(np.full(classes, spread), 30)
+        update[0], update[1] = today[1], today[1]                                   # row 1 has nothing to change
+        update[2], update[3] = np.eye(classes)[0], np.eye(classes)[-1]              # zeros everywhere else
+        today, update = (torch.tensor(x, dtype=dtype) for x in (today, update))
+        for budget in (0.01, 0.1, 1.0, 6.0):
+            alone = guard.serve(today, update, call_budget=budget, row_budget=budget)
+            searched = guard.serve(today, update, call_budget=budget * (1 - 1e-9), row_budget=budget)
+            assert not alone.fallback and not searched.fallback
+            assert torch.allclose(alone.probs, searched.probs, atol=2e-6 if dtype is torch.float32 else 1e-7, rtol=0)
+            assert alone.row_damage.max() <= budget and alone.worst_case_loss_increase <= budget
+
+
 def test_every_next_token_of_a_language_model_keeps_its_floor():
     generator = torch.Generator().manual_seed(2)
     today, new = (3 * torch.randn(50, 50, generator=generator) for _ in range(2))   # the next token depends on the last one

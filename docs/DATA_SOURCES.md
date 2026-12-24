@@ -76,6 +76,21 @@ the registered one.
 | [Banking77](https://github.com/PolyAI-LDN/task-specific-datasets) | [Casanueva et al., 2020](https://arxiv.org/abs/2003.04807) | CC BY 4.0 |
 | [CLINC150](https://github.com/clinc/oos-eval), its 150 in-scope classes | [Larson et al., 2019](https://aclanthology.org/D19-1131/) | CC BY 3.0 |
 
+## Texts for the language model
+
+[`experiments/language_model`](../experiments/language_model/) reads five kinds of text. With
+`--download` its script fetches five files (21 MB) at fixed commits and the arXiv metadata that
+arXiv-CS-2019 uses as well (225 MB). It refuses a file whose SHA-256 digest differs from the
+registered one.
+
+| Text | Source | Terms |
+|---|---|---|
+| Wikipedia articles | WikiText-2 of [Merity et al., 2016](https://arxiv.org/abs/1609.07843), as shipped with the [PyTorch examples](https://github.com/pytorch/examples/tree/main/word_language_model/data/wikitext-2) | CC BY-SA |
+| Books | the Project Gutenberg selection in the [NLTK data](https://github.com/nltk/nltk_data) | public domain |
+| Film reviews | polarity dataset 2.0 of [Pang and Lee, 2004](https://aclanthology.org/P04-1035/), in the NLTK data | CC BY 4.0 |
+| Speeches | State of the Union addresses, in the NLTK data | public domain |
+| Titles of papers | arXiv metadata of [Clement et al., 2019](https://arxiv.org/abs/1905.00075) | MIT licence of the release |
+
 ## GOOD-Arxiv
 
 | Profile | Domain | Shift |

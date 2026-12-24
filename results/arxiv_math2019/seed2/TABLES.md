@@ -39,6 +39,17 @@ Written by [`scripts/summarise_results.py`](../../../scripts/summarise_results.p
 | Missing edges | 61.3 [45.8, 76.9], 0 worse | 72.2 [58.8, 85.6], 0 worse | 1.7 [1.4, 2.0], 0 worse |
 | Severe stress | 69.7 [60.4, 79.0], 0 worse | 77.5 [65.9, 89.0], 0 worse | 1.8 [1.6, 2.0], 0 worse |
 
+## A bolder gate
+
+RTT with fractions of its calibrated radius, on other fresh calls. Budgets and checker are the same. The budget spent is the median loss increase that the worst labels could cause.
+
+| Policy | 512 rows: gain | 512 rows: calls that get worse | 512 rows: budget spent | 64 rows: gain | 64 rows: calls that get worse | 64 rows: budget spent |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| RTT, calibrated radius | 67.9 [65.6, 70.1] | 0 of 200 | 0.029 | 0.0 [0.0, 0.0] | 0 of 200 | 0.000 |
+| RTT, 0.5 of the radius | 82.9 [80.3, 85.4] | 0 of 200 | 0.045 | 32.7 [26.4, 38.9] | 2 of 200 | 0.008 |
+| RTT, 0.25 of the radius | 83.0 [80.4, 85.5] | 0 of 200 | 0.045 | 70.8 [63.1, 78.5] | 7 of 200 | 0.039 |
+| One-pass corrector, 2 hops | 78.3 [76.0, 80.7] | 0 of 200 | 0.050 | 74.8 [66.3, 83.3] | 9 of 200 | 0.050 |
+
 ## Release rule
 
 Upper bounds at 95% for the rates, a lower bound for the mean gain. A rate passes below 2%, the gain above 3.

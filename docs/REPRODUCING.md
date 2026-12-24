@@ -32,7 +32,7 @@ Every directory below contains its own `config.json`, `run.py`, `run.sh`, and `R
 | [ogbg_molpcba](../experiments/ogbg_molpcba/) | Molecular graphs; 128 masked binary assays | Bond-aware GIN | Macro average precision |
 | [arxiv_cs2019](../experiments/arxiv_cs2019/) | Citation-node classification on a second temporal graph, small enough for a laptop; **measured results included** | Tanh diffusion, 32 steps | Accuracy |
 
-Three studies combine these parts, all with **measured results included**: [arxiv_math2019](../experiments/arxiv_math2019/) runs the native engine three times on the mathematics papers of the same arXiv snapshot, [arxiv_architectures](../experiments/arxiv_architectures/) one recipe on six frozen graph networks, and [guard_updates](../experiments/guard_updates/) puts the guard around good and broken updates of image and text classifiers.
+Four more studies come with **measured results included**: [arxiv_math2019](../experiments/arxiv_math2019/) runs the native engine three times on the mathematics papers of the same arXiv snapshot, [arxiv_architectures](../experiments/arxiv_architectures/) one recipe on six frozen graph networks, [guard_updates](../experiments/guard_updates/) puts the guard around good and broken updates of image and text classifiers, and [language_model](../experiments/language_model/) puts it around fine-tuned copies of a small language model.
 
 Seven additional complete configurations live in the relevant `variants/` directories: arxiv APPNP, GraphSAGE-2 and GCN-3; molecular contractive diffusion, centered GIN, GIN with a virtual node, and a scaffold-group protocol requiring a real scaffold manifest. There are **18 full configurations**, each resolvable as `full`, `pilot`, or `smoke`.
 

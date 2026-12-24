@@ -102,6 +102,19 @@ def _row_damage(reference: torch.Tensor, served: torch.Tensor) -> torch.Tensor:
     return (torch.log(reference.clamp_min(_TINY)) - torch.log(served.clamp_min(_TINY))).max(1).values.clamp_min(0)
 
 
+def _rows_alone(update: torch.Tensor, today: torch.Tensor, budget: float) -> tuple[torch.Tensor, torch.Tensor]:
+    """The frontier when every row may spend its whole budget: one sort instead of a search over the call."""
+    ratio, order = torch.sort(update / today, dim=1)
+    below = torch.nn.functional.pad(today.gather(1, order).cumsum(1), (1, 0))[:, :-1]     # today's mass of the classes with a smaller ratio
+    above = update.gather(1, order).flip(1).cumsum(1).flip(1)                             # the update's mass of the others
+    lift = math.exp(budget)
+    held = (below + above / ratio > lift).sum(1, keepdim=True)                            # how many classes stay on their floor
+    rho = above.gather(1, held) / (lift - below.gather(1, held))
+    probs = torch.maximum(today, update / rho) / lift
+    probs = probs / probs.sum(1, keepdim=True)
+    return torch.log(today / probs).max(1).values.clamp(0, budget), probs
+
+
 def floor(reference, row_budget: float):
     """Smallest probability each class may be served with under a row budget."""
     return math.exp(-row_budget) * reference
@@ -160,8 +173,11 @@ def serve(reference, update, *, call_budget: float = 0.05, row_budget: float = 1
     if call_budget <= 2 * margin or row_budget <= 2 * margin:
         return fall_back("no budget to spend")
     try:
-        h, probs, _, _ = continuous_floor_frontier(p_new / p_new.sum(1, keepdim=True), safe / mass, w,
-                                                   call_budget * (1 - 1e-9) - margin, row_budget - margin)
+        goal, start = p_new / p_new.sum(1, keepdim=True), safe / mass
+        if call_budget >= row_budget and bool((w > 0).all()):
+            h, probs = _rows_alone(goal, start, row_budget * (1 - 1e-9) - margin)
+        else:
+            h, probs, _, _ = continuous_floor_frontier(goal, start, w, call_budget * (1 - 1e-9) - margin, row_budget - margin)
     except (FloatingPointError, ValueError) as error:
         return fall_back(f"allocation failed: {error}")
     # Classes below single-precision range keep their current probability: no damage, no visible mass.
