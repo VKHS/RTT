@@ -37,14 +37,14 @@ sys.path.insert(0, str(ROOT / "src"))
 warnings.filterwarnings("ignore", message=".*[Ss]parse.*")
 
 
-def evaluate(arguments: list[str], fractions: list[float], size: int, first: int, last: int) -> list[dict]:
+def evaluate(arguments: list[str], device: str, fractions: list[float], size: int, first: int, last: int) -> list[dict]:
     import torch
     from rtt.core import api as rtt
     torch.set_num_threads(1)
     args = rtt.build_parser().parse_args(arguments)
     suite = rtt.Suite(args.suite)
     cfg, _ = suite.config()
-    loaded = rtt.load_system(suite, args, cfg, torch.device("cpu"), "native", need_models=("correctors", "ft"))
+    loaded = rtt.load_system(suite, args, cfg, torch.device(device), "native", need_models=("correctors", "ft"))
     registered, _ = rtt.registered_policy(suite, cfg)
     corrector = {"corrector": cfg.primary_corrector, "H_row": cfg.H_row}
     policies = [rtt.PolicyDef("rtt_registered", "rtt", registered),
@@ -92,12 +92,13 @@ def main(argv=None) -> None:
     parser.add_argument("--calls", type=int, default=400, help="fresh calls of every size")
     parser.add_argument("--radius", type=float, nargs="+", default=[], help="fractions of the calibrated radius")
     parser.add_argument("--workers", type=int, default=2)
+    parser.add_argument("--device", default="cpu")
     args, dataset = parser.parse_known_args(argv)
-    shared = ["--suite", str(args.suite.resolve()), "--cpu", *dataset]
+    shared = ["--suite", str(args.suite.resolve()), *(["--cpu"] if args.device == "cpu" else []), *dataset]
     shards = [(size, first, min(first + 50, args.calls)) for size in args.sizes for first in range(0, args.calls, 50)]
     records = []
     with ProcessPoolExecutor(args.workers, mp_context=multiprocessing.get_context("spawn")) as pool:
-        for shard, part in zip(shards, pool.map(evaluate, [shared] * len(shards), [args.radius] * len(shards), *zip(*shards))):
+        for shard, part in zip(shards, pool.map(evaluate, [shared] * len(shards), [args.device] * len(shards), [args.radius] * len(shards), *zip(*shards))):
             records += part
             print(f"calls of {shard[0]} rows: {shard[2]}/{args.calls}", flush=True)
     from rtt.core import api as rtt

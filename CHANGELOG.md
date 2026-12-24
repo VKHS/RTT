@@ -8,7 +8,7 @@
 - [arXiv-Math-2019, measured](results/arxiv_math2019/): the native engine on a second graph, where the update learns from papers that the frozen network has not seen. RTT gains in every training run, no call gets worse, every certificate holds, and the release rule of the paper passes with all ten statements. The one-pass corrector still gains more, and in small calls RTT holds back.
 - **Language models.** `guard.NextToken` puts a floor under every token while a model writes, and works inside `generate` of Hugging Face transformers. [A study](experiments/language_model/) fine-tunes a small language model on three kinds of text and [measures](results/language_model/) what it learns and forgets, with the guard and without. `examples/guard_a_language_model.py` does the same with two models of your own.
 - `guard.serve` needs one sort when the rows do not compete for the call budget, as with one token at a time. For the 50,257 tokens of GPT-2 this takes 10 ms on a CPU core instead of 72.
-- `experiments/ogbn_arxiv/run_core.sh` runs the measurement on ogbn-arxiv that is still open: three training runs in one job, with one GPU. `configs/arxiv_recommended.json` now keeps the papers of 2017 for the update.
+- `experiments/ogbn_arxiv/run_core.sh` runs the measurement on ogbn-arxiv that is still open: three training runs in one job, with one GPU, each with a second look at RTT with a half and a quarter of its calibrated radius. `configs/arxiv_recommended.json` now keeps the papers of 2017 for the update.
 - The front page has an animation of the guard and a table that says which part of the repository fits which update. `docs/EXTENDING.md` says how to choose the two budgets, with numbers.
 
 ## 1.2.0

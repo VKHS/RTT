@@ -1,5 +1,6 @@
 #!/bin/bash -l
 # RTT, its matched comparisons and a guarded fine-tuned model on ogbn-arxiv: three training runs, one after another, in one job.
+# Every run ends with a second look at RTT with a half and a quarter of its calibrated radius, beside the one-pass corrector.
 #
 #   bash experiments/ogbn_arxiv/run_core.sh smoke [DIRECTORY]    # small generated graph, checks the whole chain
 #   bash experiments/ogbn_arxiv/run_core.sh pilot [DIRECTORY]    # ogbn-arxiv with reduced counts
@@ -15,7 +16,7 @@
 set -Eeuo pipefail
 fail() { printf '[ERROR] %s\n' "$*" >&2; exit 1; }
 mode="${1:-}"
-case "$mode" in smoke|pilot|full) ;; *) sed -n '2,14p' "${BASH_SOURCE[0]}" | cut -c3-; exit 2 ;; esac
+case "$mode" in smoke|pilot|full) ;; *) sed -n '2,15p' "${BASH_SOURCE[0]}" | cut -c3-; exit 2 ;; esac
 repo="${RTT_CODE_DIR:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)}"
 export RTT_CODE_DIR="$repo"
 export RTT_BASE="${RTT_BASE:-/nobackup/proj/disk/naiss2025-6-428/from-alvis/tnnls}"
@@ -45,9 +46,12 @@ cd -- "$repo"
 config="${RTT_CONFIG:-$repo/configs/arxiv_recommended.json}"
 if [[ "$mode" == smoke ]]; then
   data=(--dataset_kind synthetic --scale preflight --device "${DEVICE:-auto}")
+  radius=(--dataset_kind synthetic --sizes 64 --calls 4 --device "${DEVICE:-cpu}")
   seeds="${SEEDS:-1}"
 else
   data=(--dataset_name ogbn-arxiv --dataset_root "$RTT_DATA_ROOT" --graph_npz "$RTT_GRAPH_NPZ" --scale "$mode" --device "${DEVICE:-cuda}")
+  radius=(--dataset_name ogbn-arxiv --dataset_root "$RTT_DATA_ROOT" --rtt_graph_npz "$RTT_GRAPH_NPZ" --device "${DEVICE:-cuda}"
+          --sizes 4096 --calls "${RTT_RADIUS_CALLS:-512}")
   seeds="${SEEDS:-1 2 3}"
   if [[ ! -f "$RTT_GRAPH_NPZ" ]]; then
     mkdir -p -- "$(dirname -- "$RTT_GRAPH_NPZ")"
@@ -58,6 +62,9 @@ fi
 for seed in $seeds; do
   "$python" -u scripts/run_native_local.py --suite "$out/seed$seed" --seed "$seed" --config "$config" "${data[@]}" --core --also ft_pct \
     --workers "${WORKERS:-2}" --threads "${THREADS:-8}" --audit_shard "${RTT_AUDIT_SHARD:-128}" --audit_component_shard "${RTT_COMPONENT_SHARD:-512}"
+  if [[ ! -f "$out/seed$seed/098_RADIUS/radius.csv" ]]; then
+    "$python" -u scripts/audit_call_size.py --suite "$out/seed$seed" --radius 1 0.5 0.25 --workers "${WORKERS:-2}" "${radius[@]}"
+  fi
 done
 "$python" - "$out" $seeds <<'PY'
 import sys, zipfile
@@ -69,5 +76,7 @@ for name in ("minimal.zip", "full.zip"):
             with zipfile.ZipFile(out / f"seed{seed}/outputs/{name}") as source:
                 for item in source.namelist():
                     target.writestr(f"seed{seed}/{item}", source.read(item))
+            for item in ("radius.csv", "records.jsonl.gz")[:1 if name == "minimal.zip" else 2]:
+                target.write(out / f"seed{seed}/098_RADIUS" / item, f"seed{seed}/098_RADIUS/{item}")
     print(out / "outputs" / name)
 PY

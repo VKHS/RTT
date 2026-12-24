@@ -10,13 +10,17 @@ SCRIPT = ROOT / "experiments/ogbn_arxiv/run_core.sh"
 FAKE_PYTHON = '''#!/usr/bin/env bash
 if [[ "$1" == - ]]; then exec {python} "$@"; fi
 printf '%s\\n' "$*" >> {log}
-suite=""; graph=""
+suite=""; graph=""; radius=""
 while [[ $# -gt 0 ]]; do
-  case "$1" in --suite) suite="$2" ;; --rtt_graph_npz) graph="$2" ;; esac
+  case "$1" in --suite) suite="$2" ;; --rtt_graph_npz) graph="$2" ;; --radius) radius=1 ;; esac
   shift
 done
-if [[ -n "$graph" ]]; then touch "$graph"; fi
-if [[ -n "$suite" ]]; then
+if [[ -n "$radius" ]]; then
+  mkdir -p "$suite/098_RADIUS"
+  touch "$suite/098_RADIUS/radius.csv" "$suite/098_RADIUS/records.jsonl.gz"
+elif [[ -n "$graph" ]]; then
+  touch "$graph"
+elif [[ -n "$suite" ]]; then
   mkdir -p "$suite/outputs"
   {python} -c "import sys, zipfile; [zipfile.ZipFile(f'{{sys.argv[1]}}/outputs/{{n}}.zip', 'w').writestr('report.txt', n) for n in ('minimal', 'full')]" "$suite"
 fi
@@ -52,18 +56,21 @@ def test_job_prepares_the_graph_once_chains_the_seeds_and_packs_two_archives(tmp
     log, venv = tmp_path / "called", tmp_path / "venv"
     executable(venv / "bin/python", FAKE_PYTHON.format(python=sys.executable, log=log))
     settings = {"RTT_VENV": str(venv), "RTT_GRAPH_NPZ": str(tmp_path / "graph/arxiv.npz"), "SLURM_JOB_ID": "1", "SEEDS": "1 2"}
-    for expected in (3, 5):                                          # the second time the graph is there
+    for expected in (5, 7):                                          # the second time the graph and the radius audits are there
         done = run(tmp_path, "pilot", str(tmp_path / "study"), **settings)
         assert done.returncode == 0, done.stderr
         assert len(log.read_text().splitlines()) == expected
-    prepare, first, second = log.read_text().splitlines()[:3]
+    prepare, first, first_radius, second, second_radius, *_ = log.read_text().splitlines()
     assert "--prepare_dataset_only" in prepare and "--dataset_name ogbn-arxiv" in prepare
     for seed, line in ((1, first), (2, second)):
         assert f"--suite {tmp_path}/study/seed{seed} --seed {seed} --config {ROOT}/configs/arxiv_recommended.json" in line
         assert "--scale pilot --device cuda --core --also ft_pct" in line
-    for name in ("minimal", "full"):
+    for seed, line in ((1, first_radius), (2, second_radius)):
+        assert f"--suite {tmp_path}/study/seed{seed} --radius 1 0.5 0.25" in line and "--device cuda --sizes 4096 --calls 512" in line
+    for name, extra in (("minimal", ["radius.csv"]), ("full", ["radius.csv", "records.jsonl.gz"])):
         with zipfile.ZipFile(tmp_path / f"study/outputs/{name}.zip") as archive:
-            assert archive.namelist() == ["seed1/report.txt", "seed2/report.txt"] and archive.read("seed2/report.txt") == name.encode()
+            assert archive.namelist() == [f"seed{s}/{item}" for s in (1, 2) for item in ("report.txt", *(f"098_RADIUS/{x}" for x in extra))]
+            assert archive.read("seed2/report.txt") == name.encode()
 
 
 def test_without_a_mode_it_explains_itself(tmp_path):

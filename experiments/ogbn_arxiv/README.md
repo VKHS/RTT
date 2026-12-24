@@ -126,6 +126,10 @@ tail -f DIRECTORY/logs/*.out DIRECTORY/logs/*.err          # the job
 tail -f DIRECTORY/seed1/logs/*.out                         # its stages
 ```
 
+Every run ends with a second look at RTT, on 512 fresh calls beside the corrector: with its calibrated radius, with a half
+and with a quarter of it. On [mathematics papers](../../results/arxiv_math2019/) the calibrated radius is what kept RTT behind
+the corrector, so this is worth knowing on ogbn-arxiv too.
+
 The same command resumes a run that reached its time limit. At the end `DIRECTORY/outputs/minimal.zip` holds the tables
 and summaries of all runs and `full.zip` everything. The chain has been run on generated data on a CPU, not yet on a
 GPU or on ogbn-arxiv.
