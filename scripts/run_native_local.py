@@ -119,14 +119,14 @@ def run_stage(args, stage: str) -> None:
     say(f"{stage} finished in {(time.time() - started) / 60:.1f} min")
 
 
-def keep_core(suite: Path) -> None:
-    """Reduce the task lists of a new suite to the method and its matched comparisons."""
+def keep_core(suite: Path, also: list[str]) -> None:
+    """Reduce the task lists of a new suite to the method, its matched comparisons and the tasks named in ``also``."""
     sys.path.insert(0, str(ROOT))
     from rtt_pipeline import choose_core
     for stage in STAGES:
         path = suite / "000_MANIFEST" / f"tasks_{stage}.tsv"
         lines = path.read_text().splitlines()
-        tasks = [line for line, task in zip(lines[1:], read_tasks(suite, stage)) if choose_core(stage, task)]
+        tasks = [line for line, task in zip(lines[1:], read_tasks(suite, stage)) if choose_core(stage, task) or task["task"] in also]
         path.write_text("\n".join([lines[0], *tasks]) + "\n")
 
 
@@ -162,6 +162,7 @@ def main(argv=None) -> int:
     parser.add_argument("--threads", type=int, default=1, help="threads of each worker")
     parser.add_argument("--stages", nargs="*", default=list(STAGES), choices=STAGES)
     parser.add_argument("--core", action="store_true", help="only the method and its matched comparisons")
+    parser.add_argument("--also", nargs="*", default=[], help="further tasks to keep with --core, such as ft_pct")
     parser.add_argument("--breadth", type=int, default=0, help="1 adds the external proposals")
     parser.add_argument("--swap_heads", type=int, default=0, help="1 adds the mean-pooled and probe-slope heads")
     parser.add_argument("--dev_groups", nargs="*", default=["budget", "rowbudget"],
@@ -181,7 +182,7 @@ def main(argv=None) -> int:
         if call(args, "init", extra) != 0:
             raise SystemExit(f"Initialisation failed; see {args.suite}/logs/init.err")
         if args.core:
-            keep_core(args.suite)
+            keep_core(args.suite, args.also)
         say(f"created {args.suite}")
     for stage in args.stages:
         run_stage(args, stage)

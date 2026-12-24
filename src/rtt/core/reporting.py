@@ -129,7 +129,8 @@ def reduce_suite(suite: _api.Suite, cfg: _api.RTTConfig, out_dir: Path) -> dict:
     t2 = []
     ref = {r["call_id"]: r for r in mixture.get("rtt_registered", []) if r.get("status") == "OK"}
     pvals = {}
-    certified_kinds = {"rtt", "tr", "posterior_gate", "corrector", "mixing", "projection", "rtt_plus_corrector"}
+    certified_kinds = {"rtt", "tr", "posterior_gate", "corrector", "mixing", "projection", "rtt_plus_corrector",
+                       "guard"}
     for pol, rr in sorted(mixture.items()):
         kind = rr[0].get("kind")
         hp = rr[0].get("H_plus")

@@ -306,6 +306,10 @@ def primary_policies(suite: _api.Suite, L: _api.Loaded, cfg: _api.RTTConfig, ful
         if v in L.models.get("ft", {}):
             pols.append(_api.PolicyDef(v, "ft", None, {"variant": v}))
     pols.append(_api.PolicyDef("raw", "raw", None, {"keep_for_groups": True}))
+    for v in cfg.guarded:
+        if v == "raw" or v in L.models.get("ft", {}):
+            pols.append(_api.PolicyDef(f"guard_{v}", "guard", None,
+                                       {"update": v, "H_plus": reg_spec.H_plus, "H_row": cfg.H_row}))
     r6 = _api.load_radii(suite, "native__m6_per_depth_25zeta")
     if r6 is not None:
         pols.append(_api.PolicyDef("variant_per_depth_radii", "rtt",

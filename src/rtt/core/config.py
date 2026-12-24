@@ -147,6 +147,8 @@ class RTTConfig:
     dev_N: int = 2048
     transfer_N: int = 2048
     reserved_nodes: int = 8192
+    development_share: float = 0.5      # of the audit-year papers left after the reserved ones; the rest is audited
+    update_from_year: int = 0           # > 0: fitting papers from this year on train the update, older ones the network
     node_inspect: int = 4096
     min_certified_mean: float = 3.0e-3
     min_certified_mean_tol: float = 1.5e-3
@@ -160,6 +162,7 @@ class RTTConfig:
     members: Tuple[str, ...] = ("all",)    # library members of this suite, in the library's fixed order
     swaps: Tuple[str, ...] = ("all",)      # one-swap variants calibrated and audited by this suite
     swap_calls: int = 0                    # first mixture calls on which the swaps are audited (0: every call)
+    guarded: Tuple[str, ...] = ("raw", "ft_same_labels", "ft_pct")    # updates also audited inside rtt.guard
     row_budgets: Tuple[float, ...] = (0.25, 0.5, 1.0, 2.0, float("inf"))
     budget_sweep_multipliers: Tuple[float, ...] = (1.0, 2.5, 5.0, 10.0, 25.0, 50.0, 100.0)
     planted_gammas: Tuple[float, ...] = (0.0, 0.1, 0.2, 0.3, 0.4, 0.5)
@@ -198,7 +201,7 @@ FIRST_RELEASE_DEFAULTS = {"spectral_bound": "eig", "field_basis": "hops", "adjoi
                           "audit_year": 2019, "transfer_year": 2020,
                           "reference_dtype": "float32", "budget_reserve": 0.0, "min_descent": 0.0,
                           "posterior_inputs": "lens", "members": ("all",), "swaps": ("all",), "swap_calls": 0,
-                          "corrector_episodes": 0, "primary_corrector": "corr_2hop_rows",
+                          "corrector_episodes": 0, "primary_corrector": "corr_2hop_rows", "guarded": (),
                           "placement_charge": "contract", "exact_row_price": False, "node_weight_loss": "sign",
                           "calibration_cone": False}
 
@@ -330,6 +333,8 @@ def config_from_args(args) -> RTTConfig:
         raise _api.RTTFailure("PREREQUISITE", "proposal_kind must be 'bank', 'adapter' or 'frontier' with adapter_hidden >= 1")
     if len(cfg.frontier_budgets) != 2 or min(cfg.frontier_budgets) <= 0 or cfg.row_trim_nats < 0:
         raise _api.RTTFailure("PREREQUISITE", "frontier_budgets needs two positive budgets and row_trim_nats must not be negative")
+    if not 0 < cfg.development_share < 1:
+        raise _api.RTTFailure("PREREQUISITE", "development_share must lie strictly between 0 and 1")
     if not 0 < cfg.proposal_raw_weight <= 1:
         raise _api.RTTFailure("PREREQUISITE", "proposal_raw_weight must lie in (0, 1]")
     if not set(cfg.proposal_depths) <= set(cfg.open_depths()):

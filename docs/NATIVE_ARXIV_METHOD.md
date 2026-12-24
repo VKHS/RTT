@@ -70,6 +70,12 @@ The intended chronological allocation is:
 | Reserved nodes | Predictions fixed before a uniform label-inspection sample |
 | 2020 | Separate temporal-transfer audit |
 
+By default the incumbent and its update learn from the same fitting papers. With
+`update_from_year = Y` the incumbent is trained on the fitting papers before year `Y`
+and the update (proposal, heads, correctors, fine-tuned copies) on the later ones,
+which the incumbent has not seen. `development_share` is the part of the audit-year
+papers, after the reserved ones, that is used for development; the default is one half.
+
 Pool membership, seeds and reuse must be saved. Reusing an audit population for a
 later design decision is reanalysis, not a new untouched-population evaluation.
 Uniformly inspected nodes for the finite-population negative-flip bound cannot

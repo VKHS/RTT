@@ -84,6 +84,7 @@ def test_tiny_cli_stage_pipeline(tmp_path, monkeypatch):
     audit = rtt.stage_records(suite, "audit")
     scored = [record for record in audit if record.get("kind") != "group"]
     assert scored and all(record["status"] == "OK" for record in scored)
+    assert {"rtt_registered", "corr_2hop_rows", "raw", "guard_raw"} <= {record["policy"] for record in scored}
     assert not any(record.get("violation_damage") or record.get("violation_row") for record in scored)
     # A small synthetic run must not silently become the reported arxiv study.
     assert all(record["nq"] == 4 for record in scored)

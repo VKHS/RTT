@@ -247,7 +247,7 @@ NATIVE_DATASETS = ("ogbn-arxiv", "arxiv-cs2019")
 
 
 def arxiv_cs2019_graph(args: argparse.Namespace, allow_download: bool = False) -> GraphData:
-    """The arXiv computer-science citation graph of rtt.datasets.arxiv_cs2019."""
+    """The citation graph of one arXiv archive, computer science by default (rtt.datasets.arxiv_cs2019)."""
     from ..datasets import DatasetError, arxiv_cs2019
     options = json.loads(getattr(args, "dataset_options", None) or "{}")
     try:
@@ -255,7 +255,8 @@ def arxiv_cs2019_graph(args: argparse.Namespace, allow_download: bool = False) -
     except DatasetError as error:
         raise _api.RTTFailure("PREREQUISITE", str(error))
     u, v = _undirected_unique(bundle.edge_index[0], bundle.edge_index[1], bundle.n)
-    return GraphData(name="arxiv-cs2019", x=bundle.x, y=bundle.y, year=bundle.year, und_u=u, und_v=v,
+    archive = bundle.metadata["construction"]["archive"]
+    return GraphData(name=f"arxiv-{archive}2019", x=bundle.x, y=bundle.y, year=bundle.year, und_u=u, und_v=v,
                      num_classes=bundle.num_classes, split=bundle.splits, source=bundle.metadata["source"],
                      feature_note=f"title TF-IDF directions; {json.dumps(bundle.metadata['construction'], sort_keys=True)}")
 
@@ -335,8 +336,14 @@ def make_data_roles(g: GraphData, cfg: _api.RTTConfig, seed: int = 20260926) -> 
     notes: List[str] = []
     year = g.year
     fit = np.sort(g.split["train"])                     # labels <= 2017
-    perm = rng.permutation(fit)
-    n_hold = max(1, int(round(cfg.inc_holdout_frac * len(fit))))
+    frozen = fit
+    if cfg.update_from_year:
+        # The update learns from newer papers than the frozen network has seen
+        frozen, fit = fit[year[fit] < cfg.update_from_year], fit[year[fit] >= cfg.update_from_year]
+        notes.append(f"the frozen network is trained on {len(frozen)} papers before {cfg.update_from_year}, "
+                     f"the update on {len(fit)} later ones")
+    perm = rng.permutation(frozen)
+    n_hold = max(1, int(round(cfg.inc_holdout_frac * len(frozen))))
     inc_holdout = np.sort(perm[:n_hold])
     inc_train = np.sort(perm[n_hold:])
     y18 = np.sort(g.split["valid"])                     # 2018
@@ -358,9 +365,9 @@ def make_data_roles(g: GraphData, cfg: _api.RTTConfig, seed: int = 20260926) -> 
         notes.append(f"reserved node set reduced from {cfg.reserved_nodes} to {n_res} ({cfg.audit_year} cohort size {len(p19)})")
     reserved = np.sort(p19[:n_res])
     rest = p19[n_res:]
-    half = len(rest) // 2
-    dev19 = np.sort(rest[:half])
-    final19 = np.sort(rest[half:])
+    n_dev = int(len(rest) * cfg.development_share)
+    dev19 = np.sort(rest[:n_dev])
+    final19 = np.sort(rest[n_dev:])
     pools = {
         "fit": fit, "inc_train": inc_train, "inc_holdout": inc_holdout,
         "temp18": temp18, "calib18": calib18, "select18": select18,
@@ -371,6 +378,8 @@ def make_data_roles(g: GraphData, cfg: _api.RTTConfig, seed: int = 20260926) -> 
             raise _api.RTTFailure("PREREQUISITE", f"empty data role {k}")
     # disjointness assertions (fail closed)
     names = ["inc_train", "inc_holdout", "temp18", "calib18", "select18", "dev19", "final19", "reserved19", "transfer20"]
+    if cfg.update_from_year:
+        names.append("fit")
     seen = np.zeros(g.n, dtype=np.int64)
     for k in names:
         seen[pools[k]] += 1

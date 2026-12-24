@@ -59,6 +59,10 @@ titles up to 2016. The official split is chronological: train up to 2016, valida
 2017, test from 2018. It is a different graph from ogbn-arxiv, and its numbers are not
 comparable with ogbn-arxiv tables.
 
+The option `archive` builds the same kind of graph from another archive of arXiv:
+`{"archive": "math", "k": 5, "min_class": 80}` gives the 19,760 mathematics papers of
+[arXiv-Math-2019](../experiments/arxiv_math2019/).
+
 ## GOOD-Arxiv
 
 | Profile | Domain | Shift |

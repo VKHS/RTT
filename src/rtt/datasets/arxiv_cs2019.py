@@ -45,7 +45,7 @@ FILES = {
     "references": ("internal-references-v0.2.0-2019-03-01.json.gz",
                    "f70eef927c61aa315ab494cbe18b83d933a9bcdd42aa28b16c2534043b3b9f99"),
 }
-CACHE = "arxiv_cs2019_k{k}_c{min_class}_d{dim}_y{fit_year}.npz"
+CACHE = "arxiv_{archive}2019_k{k}_c{min_class}_d{dim}_y{fit_year}.npz"
 _NEW_ID = re.compile(r"^(\d{2})(\d{2})\.\d+")
 _OLD_ID = re.compile(r"/(\d{2})(\d{2})\d+")
 _WORD = re.compile(r"[a-z][a-z0-9]+")
@@ -100,13 +100,14 @@ def fetch(root, download: bool = False) -> dict[str, Path]:
     return found
 
 
-def read_cs_papers(path: Path):
+def read_papers(path: Path, archive: str = "cs"):
+    """Papers whose primary category belongs to one archive of arXiv, such as ``cs`` or ``math``."""
     ids, titles, labels, years = [], [], [], []
     with gzip.open(path, "rt", encoding="utf-8") as stream:
         for line in stream:
             row = json.loads(line)
             categories = " ".join(row["categories"]).split()
-            if categories and categories[0].startswith("cs."):
+            if categories and categories[0].startswith(archive + "."):
                 ids.append(row["id"])
                 titles.append(row["title"])
                 labels.append(categories[0])
@@ -128,7 +129,7 @@ def read_edges(path: Path, ids) -> np.ndarray:
             if j is not None and j != i:
                 pairs.add((min(i, j), max(i, j)))
     if not pairs:
-        raise DatasetError("No citation joins two computer-science papers")
+        raise DatasetError("No citation joins two papers of this archive")
     return np.asarray(sorted(pairs), dtype=np.int64)
 
 
@@ -190,11 +191,11 @@ def title_features(titles, fit_mask: np.ndarray, rows: np.ndarray, dim: int, min
     return np.asarray(matrix(rows) @ directions.T, dtype=np.float32)
 
 
-def build(root, *, k: int = 5, min_class: int = 100, dim: int = 128, fit_year: int = 2016,
+def build(root, *, k: int = 5, min_class: int = 100, dim: int = 128, fit_year: int = 2016, archive: str = "cs",
           download: bool = False) -> dict[str, np.ndarray]:
     """Build the reduced graph from the release files (about one minute)."""
     files = fetch(root, download)
-    ids, titles, labels, years = read_cs_papers(files["metadata"])
+    ids, titles, labels, years = read_papers(files["metadata"], archive)
     edges = read_edges(files["references"], ids)
     keep = reduce_graph(edges, labels, k, min_class)
     position = np.full(len(ids), -1, dtype=np.int64)
@@ -214,7 +215,10 @@ def build(root, *, k: int = 5, min_class: int = 100, dim: int = 128, fit_year: i
 def load(root, options=None, download=False):
     options = options_dict(options)
     settings = {"k": int(options.get("k", 5)), "min_class": int(options.get("min_class", 100)),
-                "dim": int(options.get("dim", 128)), "fit_year": int(options.get("fit_year", 2016))}
+                "dim": int(options.get("dim", 128)), "fit_year": int(options.get("fit_year", 2016)),
+                "archive": str(options.get("archive", "cs"))}
+    if not re.fullmatch(r"[a-z\-]+", settings["archive"]):
+        raise DatasetError(f"archive must be the name of an arXiv archive, not {settings['archive']!r}")
     cache = Path(root) / CACHE.format(**settings)
     if cache.is_file():
         with np.load(cache, allow_pickle=False) as stored:
