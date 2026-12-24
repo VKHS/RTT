@@ -123,9 +123,10 @@ A call gets worse when its loss rises by more than 0.002 nats. PCT is positive-c
 - **Every certificate held.** RTT released all 1,728 calls of the audit at the first check. A second run of the frozen network, made only for this comparison, found every one of them inside its certificate. The checker also rejected all 20,000 planted violations.
 - **The guard around a fine-tuned model gains the most** of all policies with a guarantee, and needs two model runs. With one run, the one-pass corrector gains more than RTT, and RTT has fewer calls that get worse.
 - **RTT declines when the evidence is thin.** In calls of 64 papers it changes 6 of 400 and makes one worse. The corrector makes 28% of them worse.
+- **The gain depends on the frozen network.** In a [second training run](results/arxiv_cs2019_seed2/) the network is better trained, and the update, which learns from the same papers, has little to add. RTT leaves 157 of 256 calls unchanged, gains 0.8 and makes 2 calls worse. The corrector gains 2.7 and makes 57 worse.
 - **No speed advantage here.** On one CPU core RTT takes 3.3 times as long as the frozen network, the guard 2.1 times. The 1.42 times of the paper is for a GPU and has not been measured with this repository.
 
-This is one graph, one training run and 1,100 audited papers. Read the differences between policies, not the absolute values: on the other half of the 2018 papers, used for development, RTT gained 28 and the corrector 36. [The records, all tables and what did not work](results/arxiv_cs2019/) are in the repository.
+This is one graph and 1,100 audited papers. Read the differences between policies, not the absolute values: on the other half of the 2018 papers, used for development, RTT gained 28 and the corrector 36. [The records, all tables and what did not work](results/arxiv_cs2019/) are in the repository.
 
 ```bash
 bash experiments/arxiv_cs2019/run_native.sh outputs/cs2019     # the whole study, about four hours on two CPU cores

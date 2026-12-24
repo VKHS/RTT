@@ -38,7 +38,7 @@ Both commits were made before their audit started. The list of policies in the s
 ## Limits
 
 - **One graph, one pool.** The intervals describe fresh calls on these 1,100 papers. The other half of the 2018 papers, used for development, gave 28.4 for RTT and 35.9 for the corrector.
-- **One training run** of the incumbent, the proposal and the heads.
+- **One training run.** A [second one](../arxiv_cs2019_seed2/) leaves much less to gain: 0.8 for RTT and 2.7 for the corrector, with 2 and 57 of 256 calls worse.
 - **Only the last depth is open.** Contracts, the tube and the short window do not contribute to these numbers.
 - **It is not ogbn-arxiv.** Papers, features, classes, size and call size differ, so nothing here can be compared with a table of the paper.
 

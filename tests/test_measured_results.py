@@ -69,11 +69,13 @@ def test_released_calls_keep_both_budgets(mixture):
             assert float(r["max_row_dinf"]) <= config["H_row"] + 1e-5
 
 
-def test_readable_tables_are_current():
+@pytest.mark.parametrize("folder", ["arxiv_cs2019", "arxiv_cs2019_seed2"])
+def test_readable_tables_are_current(folder):
     specification = importlib.util.spec_from_file_location("summarise_results", ROOT / "scripts/summarise_results.py")
     module = importlib.util.module_from_spec(specification)
     specification.loader.exec_module(module)
-    assert module.tables(STUDY) == (STUDY / "TABLES.md").read_text()
+    folder = ROOT / "results" / folder
+    assert module.tables(folder) == (folder / "TABLES.md").read_text()
 
 
 # name in the README: (records, policy)
@@ -108,6 +110,23 @@ def test_every_row_of_the_readme_table_follows_from_the_records():
         assert cells[0] == f"{gain.mean():.1f} [{gain.mean() - half:.1f}, {gain.mean() + half:.1f}]", name
         assert int(cells[1]) == sum(r["regress"] == "1" for r in rows), name
         assert cells[2] == f"{max(float(r['exact_S_plus']) for r in rows):.3f}", name
+
+
+def test_the_second_training_run_is_quoted_correctly():
+    folder = ROOT / "results/arxiv_cs2019_seed2"
+    recorded = json.loads((folder / "config.json").read_text())["config"]
+    assert recorded["seed"] == 2
+    for key, value in json.loads((CONFIGS / "replicate_config.json").read_text()).items():
+        assert recorded[key] == value, key
+    with gzip.open(folder / "calls/audit_mixture.csv.gz", "rt", newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    rtt, corrector = ([r for r in rows if r["policy"] == p] for p in ("rtt_registered", "corr_2hop"))
+    unchanged = sum(r["mode"] == "NO_STEP" for r in rtt)
+    worse = [sum(r["regress"] == "1" for r in policy) for policy in (rtt, corrector)]
+    gain = [1e3 * np.mean([float(r["gain"]) for r in policy]) for policy in (rtt, corrector)]
+    text = measured_section()
+    assert (f"RTT leaves {unchanged} of {len(rtt)} calls unchanged, gains {gain[0]:.1f} and makes {worse[0]} calls worse. "
+            f"The corrector gains {gain[1]:.1f} and makes {worse[1]} worse.") in text
 
 
 def test_statements_of_the_readme_follow_from_the_records(mixture):

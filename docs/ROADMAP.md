@@ -18,7 +18,8 @@ Open work, the smallest items first. Anything here is a good reason to open an i
 |---|---|
 | The registered native study on ogbn-arxiv | Needs a GPU and the OGB download. Start from `configs/arxiv_recommended.json`, which carries over the settings that were measured on arXiv-CS-2019 |
 | The exact-reference-tail engine on the other nine profiles | `experiments/<name>/run.py`; Twitch, Facebook-100 and Elliptic are the smallest |
-| Several training seeds per dataset | `--seed` of `scripts/run_native_local.py` |
+| An update that learns from papers the frozen network has not seen | On arXiv-CS-2019 the gain varies from 0.8 to 17.9 between two training runs, because the update is trained on the papers of the network |
+| More training seeds per dataset | `--seed` of `scripts/run_native_local.py`, with `--core` for a short run |
 | An incumbent whose interval factors stay small | Decides how much of the budget internal depths can use |
 
 ## Method

@@ -1,0 +1,17 @@
+policy,latency_ratio_mean
+corr_2hop,1.1052599348260994
+corr_2hop_rows,1.6511753738090356
+corr_4hop_rows,1.6654154588195598
+corr_8hop_rows,1.6712608795413584
+corr_per_row,1.0875854223962884
+mixing_allocated,2.347425832458134
+mixing_uniform,2.212519222721909
+oracle_frontier,
+posterior_slope_gate,6.4036944353366145
+projection_allocated,2.506002361070445
+projection_uniform,2.216166576936381
+raw,1.2108558918129322
+rtt_plus_corrector,4.668937038832725
+rtt_registered,4.575884035618303
+tr_e2e,2.154769796441556
+tr_matched,2.154492059751125
