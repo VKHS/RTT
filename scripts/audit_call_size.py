@@ -14,6 +14,10 @@ evaluated on fresh calls from the final-audit papers:
   ``rtt.guard`` with the registered budgets (one more model run).
 
 Writes SUITE/097_CALL_SIZE/records.jsonl.gz and call_size.csv.
+
+``--radius 1 0.5 0.25`` asks another question instead: RTT with these fractions of its calibrated
+radius, beside the corrector, on other fresh calls. The budgets and the checker stay as they are,
+and only the caution of the gate changes. Writes SUITE/098_RADIUS.
 """
 from __future__ import annotations
 
@@ -33,7 +37,7 @@ sys.path.insert(0, str(ROOT / "src"))
 warnings.filterwarnings("ignore", message=".*[Ss]parse.*")
 
 
-def evaluate(arguments: list[str], size: int, first: int, last: int) -> list[dict]:
+def evaluate(arguments: list[str], fractions: list[float], size: int, first: int, last: int) -> list[dict]:
     import torch
     from rtt.core import api as rtt
     torch.set_num_threads(1)
@@ -53,10 +57,14 @@ def evaluate(arguments: list[str], size: int, first: int, last: int) -> list[dic
     budgets = {"H1z": cfg.zeta, "H5z": 5 * cfg.zeta, "H10z": 10 * cfg.zeta, "registered": registered.H_plus}
     policies += [rtt.PolicyDef(f"corrector_{name}", "corrector", None, {**corrector, "H_plus": budget})
                  for name, budget in budgets.items()]
+    if fractions:
+        bolder = [dataclasses.replace(registered, name=f"rtt_radius_{f:g}", radii={d: f * r for d, r in registered.radii.items()})
+                  for f in fractions]
+        policies = [rtt.PolicyDef(spec.name, "rtt", spec) for spec in bolder] + policies[-1:]
     evaluator = rtt.Evaluator(loaded.system, loaded.checker, loaded.env, cfg, loaded.models)
     records = []
     for index in range(first, last):
-        spec = loaded.env.generator.make(f"audit_size:nq{size}", "final19", "mixture", index, size)
+        spec = loaded.env.generator.make(f"audit_{'radius' if fractions else 'size'}:nq{size}", "final19", "mixture", index, size)
         records += evaluator.evaluate_call(spec, policies)
     return records
 
@@ -82,21 +90,22 @@ def main(argv=None) -> None:
     parser.add_argument("--suite", type=Path, required=True)
     parser.add_argument("--sizes", type=int, nargs="+", default=[64, 128, 256, 512])
     parser.add_argument("--calls", type=int, default=400, help="fresh calls of every size")
+    parser.add_argument("--radius", type=float, nargs="+", default=[], help="fractions of the calibrated radius")
     parser.add_argument("--workers", type=int, default=2)
     args, dataset = parser.parse_known_args(argv)
     shared = ["--suite", str(args.suite.resolve()), "--cpu", *dataset]
     shards = [(size, first, min(first + 50, args.calls)) for size in args.sizes for first in range(0, args.calls, 50)]
     records = []
     with ProcessPoolExecutor(args.workers, mp_context=multiprocessing.get_context("spawn")) as pool:
-        for shard, part in zip(shards, pool.map(evaluate, [shared] * len(shards), *zip(*shards))):
+        for shard, part in zip(shards, pool.map(evaluate, [shared] * len(shards), [args.radius] * len(shards), *zip(*shards))):
             records += part
             print(f"calls of {shard[0]} rows: {shard[2]}/{args.calls}", flush=True)
     from rtt.core import api as rtt
-    out = args.suite / "097_CALL_SIZE"
+    out = args.suite / ("098_RADIUS" if args.radius else "097_CALL_SIZE")
     out.mkdir(exist_ok=True)
     rtt.write_records(out / "records.jsonl.gz", records)
     rows = summarise(records)
-    with open(out / "call_size.csv", "w", newline="") as stream:
+    with open(out / ("radius.csv" if args.radius else "call_size.csv"), "w", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=list(rows[0]), lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows)

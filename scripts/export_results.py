@@ -105,9 +105,10 @@ def export(suite: Path, out: Path, commit: str, call_size_commit: str | None = N
     write_gz(out / "calls/audit_mixture.csv.gz", [r for r in calls if r["task"].startswith("mixture")])
     write_gz(out / "calls/audit_components.csv.gz", [r for r in calls if not r["task"].startswith("mixture")])
     write_gz(out / "calls/audit_row_groups.csv.gz", groups)
-    if (suite / "097_CALL_SIZE/records.jsonl.gz").exists():
-        with gzip.open(suite / "097_CALL_SIZE/records.jsonl.gz", "rt") as stream:
-            write_gz(out / "calls/audit_call_size.csv.gz", [json.loads(line) for line in stream if line.strip()])
+    for extra, name in (("097_CALL_SIZE", "audit_call_size"), ("098_RADIUS", "audit_radius")):
+        if (suite / extra / "records.jsonl.gz").exists():
+            with gzip.open(suite / extra / "records.jsonl.gz", "rt") as stream:
+                write_gz(out / f"calls/{name}.csv.gz", [json.loads(line) for line in stream if line.strip()])
     write_gz(out / "calls/selection.csv.gz", records(suite, "060_SELECTION"))
     write_gz(out / "calls/development.csv.gz", records(suite, "070_DEVELOPMENT"))
 
@@ -116,8 +117,9 @@ def export(suite: Path, out: Path, commit: str, call_size_commit: str | None = N
         if len(table.read_text().strip().splitlines()) > 1:
             copy_csv(table, out / "tables" / table.name)
 
-    if (suite / "097_CALL_SIZE/call_size.csv").exists():
-        copy_csv(suite / "097_CALL_SIZE/call_size.csv", out / "tables/call_size.csv")
+    for table in (suite / "097_CALL_SIZE/call_size.csv", suite / "098_RADIUS/radius.csv"):
+        if table.exists():
+            copy_csv(table, out / "tables" / table.name)
 
     (out / "training").mkdir()
     for log in sorted(suite.glob("logs/*.out")):

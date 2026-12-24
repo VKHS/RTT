@@ -139,6 +139,20 @@ def by_size(calls: list[dict]) -> str:
     return table(["Policy", *[f"{size} rows" for size in sizes]], body, "l" + "r" * len(sizes))
 
 
+def by_radius(calls: list[dict]) -> str:
+    """RTT with fractions of its calibrated radius beside the corrector, for every call size."""
+    fractions = sorted({float(r["policy"].rsplit("_", 1)[1]) for r in calls if r["policy"].startswith("rtt_radius_")}, reverse=True)
+    names = {f"rtt_radius_{f:g}": "RTT, calibrated radius" if f == 1 else f"RTT, {f:g} of the radius" for f in fractions}
+    names["corrector_registered"] = "One-pass corrector, 2 hops"
+    sizes, body = sorted({int(r["nq"]) for r in calls}, reverse=True), []
+    for policy, name in names.items():
+        parts = [[r for r in of(calls, policy) if int(r["nq"]) == size] for size in sizes]
+        body.append([name, *(cell for rows in parts for cell in (gain(rows), f"{worse(rows)} of {len(rows)}",
+                                                                 f"{np.median(numbers(rows, 'exact_S_plus')):.3f}"))])
+    return table(["Policy", *(f"{size} rows: {what}" for size in sizes for what in ("gain", "calls that get worse", "budget spent"))], body,
+                 "l" + "r" * 3 * len(sizes))
+
+
 def release(rows: list[dict]) -> str:
     body = [[r["statement"], f"{float(r['events']):.0f} of {float(r['n']):.0f}" if r["events"] else "",
              f"{float(r['u_delta']):.2%}" if r["u_delta"] else f"{float(r['lb_milli']):.1f}",
@@ -165,6 +179,9 @@ def tables(folder: Path) -> str:
         n = len({r["call_id"] for r in sizes}) // len({r["nq"] for r in sizes})
         parts += ["## Calls of other sizes", f"A second audit with {n} fresh calls of every size: gain and share of calls "
                   "that get worse. No policy was recalibrated for the smaller calls.", by_size(sizes)]
+    if radius := read(folder / "calls/audit_radius.csv.gz"):
+        parts += ["## A bolder gate", "RTT with fractions of its calibrated radius, on other fresh calls. Budgets and checker are the same. The budget spent "
+                  "is the median loss increase that the worst labels could cause.", by_radius(radius)]
     statements = read(folder / "tables/table9_statements.csv")
     if statements:
         parts += ["## Release rule", "Upper bounds at 95% for the rates, a lower bound for the mean gain. A rate passes "

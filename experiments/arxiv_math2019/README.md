@@ -39,9 +39,13 @@ The recipe was developed on the computer-science graph only. There, on developme
 
 Each training run divides the papers of 2017 and 2018 anew, trains every part from scratch and audits 256 calls of 512 papers. The first run also audits 160 calls of every component. The other two use [`replicate_config.json`](replicate_config.json) to save time: 8 calls of every component, no further correctors beside the matched one, one fine-tuned copy instead of two, and no cross-fitted posterior. This shortening was decided while the first run was still training, before any selection or audit call.
 
-One question was added after the main audit of the first run had been read, with the script, the policies and the 400 calls per size of the [same audit on arXiv-CS-2019](../arxiv_cs2019/):
+Two questions were added later. The first one after the main audit of the first run had been read, with the script, the policies and the 400 calls per size of the [same audit on arXiv-CS-2019](../arxiv_cs2019/):
 
 6. How do gain and harm change in smaller calls of 64, 128 and 256 papers?
+
+The second one after two runs had been read, in which RTT left a quarter of its budget unused and gained about a tenth less than the corrector:
+
+7. Is this the price of the calibrated radius? RTT runs with the calibrated radius, with half and with a quarter of it, beside the corrector, on 200 fresh calls of 512 and of 64 papers in each run (`audit_call_size.py --radius 1 0.5 0.25`). The budgets and the checker stay the same. On development papers of arXiv-CS-2019, in 100 calls of each size, RTT gained 53.9, 54.0 and 53.9 with 512 papers and 24.0, 52.3 and 54.4 with 64; the corrector gained 52.3 and 53.0. With 64 papers 0, 3 and 3 calls got worse, and 3 with the corrector.
 
 The answers are in [results/arxiv_math2019](../../results/arxiv_math2019/).
 
