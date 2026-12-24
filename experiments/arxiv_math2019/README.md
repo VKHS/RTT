@@ -29,7 +29,7 @@ The second row is what this study changes. In the first one the update learned f
 
 The recipe was developed on the computer-science graph only. There, on development papers and in two training runs, RTT gained 54.9 and 69.1 (10⁻³ nats per call), the one-pass corrector with the same budgets 52.8 and 66.6, and the guard around positive-congruent training 66.9 and 66.6; no call got worse. Of the mathematics graph only the number of papers per year and class was looked at, and training steps were timed on papers of 2016.
 
-[`native_config.json`](native_config.json), the code and the questions below were committed before any mathematics model was trained:
+[`native_config.json`](native_config.json), the code and the questions below were [committed](https://github.com/VKHS/RTT/commit/745ca1ede11d76f07c9063d43147dcbf7ac995c5) before any mathematics model was trained:
 
 1. Does RTT gain in each of three training runs?
 2. Do at most 2% of the calls get worse, at 95% confidence, in the mixture and in each of its components?
@@ -37,7 +37,7 @@ The recipe was developed on the computer-science graph only. There, on developme
 4. Is the guard around a fine-tuned copy better than both, and by how much?
 5. Does every served call stay inside its certificate?
 
-Each training run divides the papers of 2017 and 2018 anew, trains every part from scratch and audits 256 calls of 512 papers and 160 calls of every component.
+Each training run divides the papers of 2017 and 2018 anew, trains every part from scratch and audits 256 calls of 512 papers. The first run also audits 160 calls of every component. The other two use [`replicate_config.json`](replicate_config.json) to save time: 8 calls of every component, no further correctors beside the matched one, one fine-tuned copy instead of two, and no cross-fitted posterior. This shortening was decided while the first run was still training, before any selection or audit call.
 
 ## Run it
 

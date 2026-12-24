@@ -18,7 +18,7 @@ def test_core_keeps_the_method_and_the_tasks_named_beside_it(tmp_path, monkeypat
     for stage in runner.STAGES:
         rows = [f"{i:04d}\t{name}\t{stage}" for i, name in enumerate(tasks.get(stage, []))]
         (manifest / f"tasks_{stage}.tsv").write_text("\n".join(["ordinal\ttask\tstage", *rows]) + "\n")
-    runner.keep_core(tmp_path, also=["ft_pct"])
+    runner.keep_core(tmp_path, also=["ft_pct"], without=["crossfit"])
     kept = {stage: [(t["ordinal"], t["task"]) for t in runner.read_tasks(tmp_path, stage)] for stage in tasks}
-    assert kept["phase2"] == [("0000", "heads_native"), ("0001", "correctors_native"), ("0002", "crossfit"), ("0004", "ft_pct")]
+    assert kept["phase2"] == [("0000", "heads_native"), ("0001", "correctors_native"), ("0004", "ft_pct")]
     assert kept["development"] == [] and kept["audit"] == [("0000", "mixture__00000_00064")]

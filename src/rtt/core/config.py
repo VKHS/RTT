@@ -163,6 +163,7 @@ class RTTConfig:
     swaps: Tuple[str, ...] = ("all",)      # one-swap variants calibrated and audited by this suite
     swap_calls: int = 0                    # first mixture calls on which the swaps are audited (0: every call)
     guarded: Tuple[str, ...] = ("raw", "ft_same_labels", "ft_pct")    # updates also audited inside rtt.guard
+    correctors: Tuple[str, ...] = ("all",)     # one-pass correctors to train and audit, besides the primary one
     row_budgets: Tuple[float, ...] = (0.25, 0.5, 1.0, 2.0, float("inf"))
     budget_sweep_multipliers: Tuple[float, ...] = (1.0, 2.5, 5.0, 10.0, 25.0, 50.0, 100.0)
     planted_gammas: Tuple[float, ...] = (0.0, 0.1, 0.2, 0.3, 0.4, 0.5)

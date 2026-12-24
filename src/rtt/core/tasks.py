@@ -143,7 +143,8 @@ def task_phase2(suite, args, cfg, device, task, run_dir) -> dict:
     if task.startswith("correctors_"):
         prop = task.split("_", 1)[1]
         L = _api.load_system(suite, args, cfg, device, prop, need_heads=False, registry_stage="phase2")
-        models, info = _api.train_correctors(L.system, L.env, cfg, cfg.corrector_episodes or cfg.head_episodes, seed)
+        which = None if cfg.correctors == ("all",) else [cfg.primary_corrector, *cfg.correctors]
+        models, info = _api.train_correctors(L.system, L.env, cfg, cfg.corrector_episodes or cfg.head_episodes, seed, which)
         man = suite.publish(f"correctors_{prop}.pt", {k: {kk: vv.cpu() for kk, vv in m.state_dict().items()}
                                                       for k, m in models.items()})
         return {"correctors": info, "artifact": man}
@@ -280,8 +281,9 @@ def primary_policies(suite: _api.Suite, L: _api.Loaded, cfg: _api.RTTConfig, ful
                                                                  "H_row": cfg.H_row, "keep_for_groups": True})]
     if not full:
         pols += [_api.PolicyDef("tr_matched", "tr", dataclasses.replace(reg_spec, name="tr_matched", kind="tr", tr_key="tr_matched")),
-                 _api.PolicyDef("raw", "raw", None, {}),
-                 _api.PolicyDef("oracle_frontier", "oracle", None, {"H_plus": reg_spec.H_plus, "H_row": cfg.H_row})]
+                 _api.PolicyDef("raw", "raw", None, {})]
+        if "crossfit" in L.models:
+            pols.append(_api.PolicyDef("oracle_frontier", "oracle", None, {"H_plus": reg_spec.H_plus, "H_row": cfg.H_row}))
         return pols
     tol_radii = _api.load_radii(suite, "native__m1_tolerance_point")
     pols.append(_api.PolicyDef("rtt_plus_corrector", "rtt_plus_corrector", reg_spec, {"base": "rtt_registered"}))
@@ -289,7 +291,7 @@ def primary_policies(suite: _api.Suite, L: _api.Loaded, cfg: _api.RTTConfig, ful
         pols.append(_api.PolicyDef("rtt_tolerance_point", "rtt",
                               _api.policy_for_member(cfg, _api.member_by_name("m1_tolerance_point"), tol_radii, name="rtt_tolerance_point")))
     for name, hops, rows in _api.CORRECTOR_SPECS:
-        if name == cfg.primary_corrector:
+        if name == cfg.primary_corrector or name not in L.models["correctors"]:
             continue
         pols.append(_api.PolicyDef(name, "corrector", None, {"corrector": name, "H_plus": reg_spec.H_plus, "H_row": cfg.H_row}))
     pols += [_api.PolicyDef("mixing_allocated", "mixing", None, {"allocation": "allocated", "H_plus": reg_spec.H_plus}),
