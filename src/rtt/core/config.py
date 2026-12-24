@@ -53,6 +53,8 @@ class RTTConfig:
     M_cand: int = 2
     open_first: int = 16                # open depths open_first..T-1
     row_trim: float = 0.8               # Delta-bar
+    row_trim_nats: float = 0.0          # > 0: Delta-bar = row_trim_nats / Gamma_Delta, the same terminal effect on any incumbent
+    exact_row_price: bool = True        # a row's last step is certified by its exact one-sided price (False: Gamma * radius)
     omega: float = 0.9                  # safety factor
     rho_D: float = 1e-3                 # curvature inflation
     rho_x: float = 1e-6                 # physical regulariser
@@ -63,11 +65,13 @@ class RTTConfig:
     growth_quantile: float = 0.95       # growth proxy percentile
     growth_calls: int = 64              # replay calls used for the seeded growth proxy
     n_r: int = 512                      # calibration episodes per depth
+    calibration_cone: bool = True       # score slope errors over the steps the gate can take (False: in all directions)
     probes_per_sign: int = 16
     field_basis: str = "adjoint"        # slope field: 'adjoint' (incumbent's backward recursion) or 'hops' (P^T only)
     adjoint_refresh: int = 8            # contract depths served by one backward recursion
     posterior_inputs: str = "state"     # posterior head reads the 'state' (as the corrector does) or its 'lens' only
-    proposal_kind: str = "bank"         # 'bank' (manuscript: bank prior + signed attention) or residual 'adapter'
+    proposal_kind: str = "bank"         # 'bank' (manuscript: bank prior + signed attention), residual 'adapter', or 'frontier'
+    frontier_budgets: Tuple[float, ...] = (0.02, 0.05)   # call budgets whose frontier points the 'frontier' proposal suggests
     adapter_hidden: int = 128
     bank_size: int = 16
     att_dim: int = 32
@@ -114,6 +118,8 @@ class RTTConfig:
     joint_episodes: int = 0              # > 0: phase two then trains proposal and heads through the executed gate
     lr_joint: float = 5e-4               # proposal step size of that joint phase
     lr_heads: float = 1e-3
+    lr_schedule: str = "constant"        # of every learned part, correctors included: 'constant' or 'cosine' (to zero)
+    node_weight_loss: str = "gain"       # node weights minimise the loss change of the scaled step ('sign': BCE on its sign)
     lr_proposal: float = 5e-4
     proposal_price_weight: float = 0.0   # weight of the raw update's one-sided price S+ in its training loss
     proposal_depths: Tuple[int, ...] = ()    # depths of the raw update and its warm start (empty: every open depth)
@@ -130,6 +136,7 @@ class RTTConfig:
     cap_max: float = 1.0
     cap_init: float = 1.0
     expected_spend_frac: float = 1.0
+    placement_charge: str = "certified"      # certified: as the gate bills a step; contract: first release
     crossfit_folds: int = 5
     crossfit_episodes: int = 2048
 
@@ -158,6 +165,7 @@ class RTTConfig:
     planted_gammas: Tuple[float, ...] = (0.0, 0.1, 0.2, 0.3, 0.4, 0.5)
     planted_fraction: float = 0.3
     planted_head_episodes: int = 0       # head training under each planted label law (0: head_episodes / 8)
+    planted_proposal_episodes: int = 0   # > 0: the proposal is trained again under each planted label law
 
     # --- bookkeeping ---
     seed: int = 1
@@ -190,7 +198,9 @@ FIRST_RELEASE_DEFAULTS = {"spectral_bound": "eig", "field_basis": "hops", "adjoi
                           "audit_year": 2019, "transfer_year": 2020,
                           "reference_dtype": "float32", "budget_reserve": 0.0, "min_descent": 0.0,
                           "posterior_inputs": "lens", "members": ("all",), "swaps": ("all",), "swap_calls": 0,
-                          "corrector_episodes": 0, "primary_corrector": "corr_2hop_rows"}
+                          "corrector_episodes": 0, "primary_corrector": "corr_2hop_rows",
+                          "placement_charge": "contract", "exact_row_price": False, "node_weight_loss": "sign",
+                          "calibration_cone": False}
 
 
 def restored_config(values: dict) -> RTTConfig:
@@ -310,10 +320,16 @@ def config_from_args(args) -> RTTConfig:
             raise _api.RTTFailure("PREREQUISITE", f"{name} must be in (0,1)")
     if cfg.spectral_bound not in ("eig", "power"):
         raise _api.RTTFailure("PREREQUISITE", "spectral_bound must be 'eig' or 'power'")
+    if cfg.placement_charge not in ("certified", "contract"):
+        raise _api.RTTFailure("PREREQUISITE", "placement_charge must be 'certified' or 'contract'")
+    if cfg.lr_schedule not in ("constant", "cosine") or cfg.node_weight_loss not in ("gain", "sign"):
+        raise _api.RTTFailure("PREREQUISITE", "lr_schedule must be 'constant' or 'cosine', node_weight_loss 'gain' or 'sign'")
     if cfg.field_basis not in ("adjoint", "hops") or cfg.adjoint_refresh < 1 or cfg.proposal_price_weight < 0:
         raise _api.RTTFailure("PREREQUISITE", "Invalid field basis, refresh interval or proposal price weight")
-    if cfg.proposal_kind not in ("bank", "adapter") or cfg.adapter_hidden < 1:
-        raise _api.RTTFailure("PREREQUISITE", "proposal_kind must be 'bank' or 'adapter' with adapter_hidden >= 1")
+    if cfg.proposal_kind not in ("bank", "adapter", "frontier") or cfg.adapter_hidden < 1:
+        raise _api.RTTFailure("PREREQUISITE", "proposal_kind must be 'bank', 'adapter' or 'frontier' with adapter_hidden >= 1")
+    if len(cfg.frontier_budgets) != 2 or min(cfg.frontier_budgets) <= 0 or cfg.row_trim_nats < 0:
+        raise _api.RTTFailure("PREREQUISITE", "frontier_budgets needs two positive budgets and row_trim_nats must not be negative")
     if not 0 < cfg.proposal_raw_weight <= 1:
         raise _api.RTTFailure("PREREQUISITE", "proposal_raw_weight must lie in (0, 1]")
     if not set(cfg.proposal_depths) <= set(cfg.open_depths()):
@@ -418,8 +434,8 @@ IMPLEMENTATION_CHOICES: List[Dict[str, str]] = [{'id': 'IC01',
  {'id': 'IC06',
   'topic': 'node-weight head',
   'manuscript': "theta_i in [0,1] scales a row's candidates",
-  'choice': 'sigmoid MLP on features of the norm-trimmed hull; trained by importance-weighted BCE on the sign '
-            "of the true full-loss descent of the row's candidates"},
+  'choice': 'sigmoid MLP on features of the norm-trimmed hull; trained to minimise the loss change of the scaled '
+            "centre of the row's hull: exact at the last depth, slope plus curvature bound before it"},
  {'id': 'IC07',
   'topic': 'solver',
   'manuscript': 'bisection on the budget multiplier with a coupled convex solve',
@@ -460,6 +476,25 @@ IMPLEMENTATION_CHOICES: List[Dict[str, str]] = [{'id': 'IC01',
             'displacement is comparable to the float32 rounding of the state it is added to, and the '
             'recomputed descent predicate would then decide on rounding noise. The executor spends at most '
             '(1 - budget_reserve) H+, which leaves room for the checker\'s own allowances.'},
+ {'id': 'IC23',
+  'topic': 'row bound of the last step',
+  'manuscript': 'max_i Gamma_Delta r_{T,i} <= H_row',
+  'choice': 'the smaller of that bound and Gamma_Delta times the radius before the last step plus the exact '
+            'one-sided price of the last step for the row (triangle inequality of D_inf); the gate scales '
+            'candidates at the last depth to the same allowance; exact_row_price=False restores the '
+            'manuscript bound'},
+ {'id': 'IC25',
+  'topic': 'calibration score',
+  'manuscript': 'joint Mahalanobis norm of the slope error in physical coordinates',
+  'choice': 'the largest value of error.t / ||S^(1/2) t|| over coefficients t >= 0, the steps that the gate can '
+            'take; it implies the same robust inequality for those steps with a smaller radius; '
+            'calibration_cone=False restores the manuscript score'},
+ {'id': 'IC24',
+  'topic': 'frontier proposal (optional)',
+  'manuscript': 'Theorem 2(i): an optimum floor-projects the posterior at water-filled budgets',
+  'choice': 'proposal_kind="frontier": a learned posterior with the inputs of the strongest one-pass corrector '
+            'is projected at two call budgets, and the shortest displacements that reach the two predictions '
+            'through the affine head are the candidates of the last depth'},
  {'id': 'IC10',
   'topic': 'perturbation generator',
   'manuscript': 'clean, degree-shift, real-cache, feature-noise, edge-dropout; severe stress rewrites 30% of '
@@ -523,9 +558,10 @@ IMPLEMENTATION_CHOICES: List[Dict[str, str]] = [{'id': 'IC01',
  {'id': 'IC18',
   'topic': 'certified-efficiency placement',
   'manuscript': 'caps placed by certified efficiency (replacing spend-based caps adds about +0.3)',
-  'choice': 'on replayed <=2017 calls every (depth, role) cell is scored by the best certified-quadratic net '
-            'gain of a scaled step along one of its candidates (full-loss slopes, Xi-curvature with the '
-            '(1+rho_D)/omega inflation), divided by its contract charge sum Lambda~||d||; caps are '
+  'choice': 'on replayed fitting calls every (depth, role) cell is scored by the best net gain of a scaled '
+            'step along one of its candidates (full-loss slopes and the remainder of the gate objective), '
+            'divided by the charge that the gate would book for it: the contract at early depths, the smaller of '
+            'contract and envelope in the window, the exact one-sided price at the last depth; caps are '
             'water-filled in decreasing efficiency until the expected per-call charge reaches H+; a depth is '
             'admissible when its scalar contract growth with the 95th-percentile interval factor is <= Pi_max; '
             'trust shares pi_l are the resulting expected-charge shares'},

@@ -30,11 +30,12 @@ class NativeProposal(nn.Module):
         self.att_dim = int(cfg.att_dim)
         self.bank = nn.Parameter(torch.from_numpy((rng.standard_normal((cfg.bank_size, d)) * 0.3).astype(np.float32)))
         self.depth_emb = nn.Parameter(torch.zeros(cfg.T, 16))
-        self.q_bank = nn.Linear(d + 16, self.att_dim)
         self.k_bank = nn.Parameter(torch.from_numpy((rng.standard_normal((cfg.bank_size, self.att_dim)) * 0.1).astype(np.float32)))
-        self.q_att = nn.Linear(d, self.att_dim)
-        self.k_att = nn.Linear(d, self.att_dim)
-        self.v_att = nn.Linear(d, d, bias=False)
+        with _api.seeded_init(_api.stable_seed("proposal layers", seed)):
+            self.q_bank = nn.Linear(d + 16, self.att_dim)
+            self.q_att = nn.Linear(d, self.att_dim)
+            self.k_att = nn.Linear(d, self.att_dim)
+            self.v_att = nn.Linear(d, d, bias=False)
         with torch.no_grad():
             self.v_att.weight.copy_(torch.eye(d) * 0.5)
         # learnable per-depth, per-candidate log-scale: the learned update starts close
@@ -83,10 +84,11 @@ class AdapterProposal(nn.Module):
         d = self.d = int(inc.hidden)
         self.att_dim = int(cfg.att_dim)
         self.depth_emb = nn.Parameter(torch.zeros(cfg.T, 16))
-        self.adapter = _api.MLP(2 * d + 2 * int(inc.num_classes) + 16, int(cfg.adapter_hidden), d, zero_last=True)
-        self.q_att = nn.Linear(d, self.att_dim)
-        self.k_att = nn.Linear(d, self.att_dim)
-        self.v_att = nn.Linear(d, d, bias=False)
+        with _api.seeded_init(_api.stable_seed("proposal layers", seed)):
+            self.adapter = _api.MLP(2 * d + 2 * int(inc.num_classes) + 16, int(cfg.adapter_hidden), d, zero_last=True)
+            self.q_att = nn.Linear(d, self.att_dim)
+            self.k_att = nn.Linear(d, self.att_dim)
+            self.v_att = nn.Linear(d, d, bias=False)
         with torch.no_grad():
             self.v_att.weight.copy_(torch.eye(d) * 0.5)
         self.log_scale = nn.Parameter(torch.full((cfg.T, 2), math.log(0.05)))       # column 1: attention branch
@@ -100,8 +102,63 @@ class AdapterProposal(nn.Module):
         return torch.stack([c1, self.attention_candidate(Hbar, depth, ctx)], 0)
 
 
+class FrontierProposal(nn.Module):
+    """Two steps towards the output frontier of a learned posterior (Theorem 2(i)).
+
+    A network with the inputs of the strongest one-pass corrector estimates the label
+    posterior of every scored row from the executed state. For that posterior the best
+    prediction inside the budgets is its floor projection at water-filled row budgets.
+    At the last depth the head is affine, so a displacement can realise any change of the
+    logits: each candidate is the shortest displacement that reaches the frontier point of
+    one call budget (``frontier_budgets``). The gate decides how much of them to admit.
+    Earlier depths receive no candidate.
+    """
+    M = 2
+    name = "frontier"
+
+    def __init__(self, inc, cfg: _api.RTTConfig, seed: int = 0):
+        super().__init__()
+        d, C = int(inc.hidden), int(inc.num_classes)
+        self.last = int(cfg.T) - 1
+        self.share = 1.0 - float(cfg.budget_reserve)
+        self.budgets, self.row_budget = tuple(map(float, cfg.frontier_budgets)), float(cfg.H_row)
+        with _api.seeded_init(_api.stable_seed("proposal layers", seed)):
+            self.posterior = _api.MLP(2 * d + 3 * C, int(cfg.adapter_hidden), C, zero_last=True)
+        self.__dict__["_frozen_head"] = inc          # read only, and not a parameter of the proposal
+
+    def prepare_call(self, ctx: _api.CallContext) -> None:
+        return None
+
+    def predict(self, state, ctx: _api.CallContext):
+        """Logits and estimated posterior of the scored rows at one terminal state."""
+        q, z = ctx.q_idx, self._frozen_head.logits(state)
+        p = torch.softmax(z, 1)
+        p_1 = ctx.op.mm(p)
+        x = torch.cat([state[q], ctx.op.mm(state)[q], p[q], p_1[q], ctx.op.mm(p_1)[q]], 1)
+        return z[q], torch.softmax(z[q] + self.posterior(x), 1)
+
+    def candidates(self, state, depth: int, ctx: _api.CallContext):
+        from ..frontier import continuous_floor_frontier
+        out = torch.zeros(self.M, state.shape[0], state.shape[1], dtype=state.dtype, device=state.device)
+        if depth != self.last:
+            return out
+        with torch.no_grad():
+            z, posterior = self.predict(state, ctx)
+            log_p = torch.log_softmax(z.to(torch.float64), 1)
+            A = self._frozen_head.A_eff(torch.float64)
+            back = torch.linalg.pinv(A - A.mean(1, keepdim=True))            # logits up to a constant -> state
+            for m, budget in enumerate(self.budgets):
+                target = continuous_floor_frontier(posterior.to(torch.float64), log_p.exp(), ctx.w64[ctx.q_idx],
+                                                   self.share * budget, self.share * self.row_budget)[1]
+                shift = torch.log(target) - log_p
+                out[m, ctx.q_idx] = ((shift - shift.mean(1, keepdim=True)) @ back).to(state.dtype)
+        return out
+
+
 def make_native_proposal(inc, cfg: _api.RTTConfig, seed: int):
     """The proposal trained by the native pipeline (``proposal_kind``)."""
+    if cfg.proposal_kind == "frontier":
+        return FrontierProposal(inc, cfg, seed)
     if cfg.proposal_kind == "adapter":
         return AdapterProposal(inc, cfg, seed)
     return NativeProposal(cfg.hidden, cfg, seed)
@@ -171,6 +228,30 @@ def norm_trim(cand, trim: float):
     nrm = torch.linalg.norm(cand, dim=2, keepdim=True)
     scale = torch.clamp(trim / torch.clamp(nrm, min=1e-30), max=1.0)
     return cand * scale
+
+
+def exact_row_scale(cand, z, A, allowance, cap_rows, iterations: int = 40):
+    """Largest scale in [0, 1] of every candidate row whose capped step costs at most ``allowance``.
+
+    At the last depth the one-sided price of row i, C+_i(d) = LSE(z_i + d A) - LSE(z_i) - min_c (d A)_c,
+    is exact. It is convex and vanishes at d = 0, so it does not decrease along a candidate, and
+    every point of the hull sum_m t_m <= cap costs at most the largest price of its corners.
+    """
+    y = (cand.to(torch.float64) @ A.to(torch.float64)) * cap_rows.to(torch.float64).view(1, -1, 1)      # [M, n, C]
+    z = z.to(torch.float64).unsqueeze(0)
+    base, low = torch.logsumexp(z, 2), y.min(2).values
+    allowed = allowance.to(torch.float64).clamp_min(0.0).unsqueeze(0).expand(y.shape[0], -1)
+
+    def price(s):
+        return torch.logsumexp(z + s.unsqueeze(2) * y, 2) - base - s * low
+    whole = torch.ones_like(low)
+    lo, hi = torch.zeros_like(low), whole
+    for _ in range(iterations):
+        mid = 0.5 * (lo + hi)
+        inside = price(mid) <= allowed
+        lo, hi = torch.where(inside, mid, lo), torch.where(inside, hi, mid)
+    scale = torch.where(price(whole) <= allowed, whole, lo)
+    return torch.where(cap_rows.view(1, -1) > 0, scale, torch.zeros_like(scale)).to(cand.dtype)
 
 
 def row_budget_trim(cand, rho_rows, cap_rows):

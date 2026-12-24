@@ -1,7 +1,7 @@
 {
-  "reconstruction_version": "1.0.0",
-  "review_date": "2026-10-24",
-  "scope": "Modular native ogbn-arxiv reconstruction and exact-reference-tail interfaces for all ten manuscript dataset/shift profiles",
+  "reconstruction_version": "1.1.0",
+  "review_date": "2026-12-23",
+  "scope": "Modular native trajectory-tube reconstruction and exact-reference-tail interfaces for the ten manuscript dataset/shift profiles and arXiv-CS-2019",
   "paper_supplement": "Appendices A-H are included in the supplied 37-page PDF",
   "inputs": [
     {
@@ -46,13 +46,22 @@
     "ogbn_products",
     "imagenet_c",
     "acs_income",
-    "ogbg_molpcba"
+    "ogbg_molpcba",
+    "arxiv_cs2019"
   ],
   "execution_backends": [
     "native_arxiv_trajectory_tube",
-    "exact_reference_tail"
+    "exact_reference_tail",
+    "output_space_guard"
   ],
-  "full_real_dataset_experiments_executed": false,
   "arrhenius_jobs_submitted": false,
-  "original_weights_or_original_results_bundled": false
+  "original_weights_or_original_results_bundled": false,
+  "measured_studies": [
+    {
+      "dataset": "arxiv_cs2019",
+      "backend": "native_arxiv_trajectory_tube",
+      "records": "results/arxiv_cs2019"
+    }
+  ],
+  "ogbn_arxiv_study_executed": false
 }

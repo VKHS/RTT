@@ -169,6 +169,7 @@ class Checker:
         e64s: Dict[int, Any] = {}
         Hbars: Dict[int, Any] = {}
         accepted = {l for l, rec in res.records.items() if rec.t is not None and np.any(np.asarray(rec.t) > 0)}
+        row_exact = None
         for j in range(start, T):
             H64 = res.states[j].to(torch.float64)
             Fv, Z, PH, actZ = self._transition64(ctx, H64, H0_64, j)
@@ -186,6 +187,11 @@ class Checker:
                 e64s[j] = e64n
                 Hbars[j] = Fv
             keep = ctx.keep(j + 1, torch.float64)
+            if j == T - 1 and j in accepted and cfg.exact_row_price:
+                # D_inf(p_r || p_pi) <= D_inf(p_r || p_bar) + D_inf(p_bar || p_pi) with p_bar the prediction at
+                # F(H_{T-1}): the radius bounds the first term, the exact price of the last step is the second
+                before = _api.tube_step(ctx.op, r, L, keep, None, self.alpha, self.tau, extra=e32n, rounding=rnd)
+                row_exact = rnd.up(self.gamma * before[ctx.q_idx] + self._cplus_rows(ctx, Fv, veff, e64n))
             r = _api.tube_step(ctx.op, r, L, keep, vn, self.alpha, self.tau, extra=e32n, rounding=rnd)
             Einc = _api.tube_step(ctx.op, Einc, L, keep, None, self.alpha, self.tau, extra=e32n, rounding=rnd)
         # ---- contracts ----
@@ -228,7 +234,8 @@ class Checker:
             term_rows = 2.0 * (eps_pi + eps_r) + eps_sm
         else:
             term_rows = torch.zeros_like(rT)
-        row_b = rnd.up(self.gamma * rT + term_rows)
+        row_b = self.gamma * rT if row_exact is None else torch.minimum(self.gamma * rT, row_exact)
+        row_b = rnd.up(row_b + term_rows)
         wq = ctx.w64[q]
         inc_dev = _api.sum_upper(wq * (self.gamma * Einc[q]), rnd) if self.allowances else 0.0
         term_allow = rnd.up(_api.sum_upper(wq * term_rows, rnd) + inc_dev)
@@ -279,16 +286,19 @@ class Checker:
         marg = 1e-9 * dzmag + off1 + off2 + 1e-15
         return rnd.up(lin + quad + marg)
 
-    def _cplus(self, ctx, Hbar64, v64, e64n) -> float:
-        rnd = self.rounding
+    def _cplus_rows(self, ctx, Hbar64, v64, e64n):
+        """Exact one-sided price of the last step for every scored row, with its float64 margin."""
         q = ctx.q_idx
         z = Hbar64[q] @ self.A64 + self.b64
         dz = v64[q] @ self.A64
-        wq = ctx.w64[q]
         val = torch.clamp(torch.logsumexp(z + dz, 1) - torch.logsumexp(z, 1) - dz.min(1).values, min=0.0)
-        marg = 2.0 * self.gamma * e64n[q] + (64.0 + 2.0 * (self.C + 4)) * _api.EPS64 * (
+        return val + 2.0 * self.gamma * e64n[q] + (64.0 + 2.0 * (self.C + 4)) * _api.EPS64 * (
             1.0 + z.abs().max(1).values + dz.abs().max(1).values)
-        return rnd.up(_api.sum_upper(wq * (val + marg), rnd) + 1e-15)
+
+    def _cplus(self, ctx, Hbar64, v64, e64n) -> float:
+        rnd = self.rounding
+        rows = self._cplus_rows(ctx, Hbar64, v64, e64n)
+        return rnd.up(_api.sum_upper(ctx.w64[ctx.q_idx] * rows, rnd) + 1e-15)
 
     def _phi_cert(self, ctx, l: int, rec: _api.DepthRecord, v64, xi_next, dk: str, Hbar64) -> float:
         """Robust descent model with certified remainders at the executed step (an

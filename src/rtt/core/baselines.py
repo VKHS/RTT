@@ -35,8 +35,8 @@ def proposal_rows_features(system: _api.RTTSystem, ctx: _api.CallContext, depths
     with torch.no_grad():
         for l in depths:
             Hbar = ctx.inc_states[l + 1]
-            cand = _api.norm_trim(proposal.candidates(Hbar, l, ctx), cfg.row_trim)
-            feats.append(_api.support_features(cand, system.probes, "support", scale=cfg.row_trim))
+            cand = _api.norm_trim(proposal.candidates(Hbar, l, ctx), system.row_trim)
+            feats.append(_api.support_features(cand, system.probes, "support", scale=system.row_trim))
     out = torch.cat(feats, 1)
     ctx.cache[key] = out
     return out
@@ -157,6 +157,7 @@ def train_classifier_on_calls(system: _api.RTTSystem, env: _api.BaseEnv, model: 
     losses = []
     t0 = time.time()
     for s in range(steps):
+        _api.set_learning_rate([opt], system.cfg, s, steps)
         spec = specs[s % len(specs)]
         ctx = env.build(spec)
         system.prepare_call(ctx, time_prefix=False)

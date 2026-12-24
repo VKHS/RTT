@@ -674,6 +674,11 @@ def planted_partition_task(suite, args, cfg, device, gamma: float, run_dir: Path
     L.system.A32 = L.inc.A_eff(torch.float32)
     L.system.A64 = L.inc.A_eff(torch.float64)
     L.system.gamma = L.system.reg["gamma"] = L.inc.gamma_delta()       # the refitted temperature rescales the head
+    if cfg.planted_proposal_episodes:
+        L.system.proposal = _api.make_native_proposal(L.inc, cfg, cfg.seed).to(device)
+        L.system.raw_proposal = None
+        _api.train_native_proposal(L.system, env, cfg, cfg.planted_proposal_episodes,
+                                   _api.stable_seed("planted_proposal", gamma) % (2 ** 31))
     steps = cfg.planted_head_episodes or max(8, cfg.head_episodes // 8)
     _api.train_heads(L.system, env, cfg, steps, _api.stable_seed("planted", gamma) % (2 ** 31))
     L.checker = _api.Checker(L.system)

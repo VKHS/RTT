@@ -29,8 +29,31 @@ def conformal_quantile(scores: Sequence[float], delta: float) -> float:
     return float(sorted(scores)[k - 1])
 
 
+def cone_score(error: np.ndarray, S: np.ndarray) -> float:
+    """sup over t >= 0 of error.t / ||S^(1/2) t||, and zero when no admissible t is harmed.
+
+    The supremum is the length of the projection of S^(-1/2) error on the cone S^(1/2) R_+,
+    a nonnegative least-squares problem. It never exceeds the Mahalanobis norm of the error.
+    """
+    from scipy.optimize import nnls
+    values, vectors = np.linalg.eigh(0.5 * (S + S.T))
+    kept = values > 1e-12 * max(float(values.max()), 0.0)
+    if not kept.any():
+        return 0.0
+    root = np.sqrt(values[kept])
+    basis = root[:, None] * vectors[:, kept].T                       # S^(1/2) on its range
+    t, _ = nnls(basis, (vectors[:, kept].T @ error) / root)
+    return float(np.linalg.norm(basis @ t))
+
+
 def calibration_score(system: _api.RTTSystem, ctx: _api.CallContext, info: dict, caps_row_level=None) -> float:
-    """Joint physical-coordinate Mahalanobis error of the slope at the executed state."""
+    """Error of the slope at the executed state, in units of its predicted covariance.
+
+    The gate relies on a.t <= a_hat.t + kappa ||S^(1/2) t|| for the steps it can take, which have
+    t >= 0. ``calibration_cone`` scores exactly that: the largest harmful error over the cone of
+    admissible steps. The first release scored the error in all directions, which implies the
+    same inequality with a larger radius.
+    """
     cfg = system.cfg
     K = cfg.K_roles
     l = info["l"]
@@ -53,6 +76,9 @@ def calibration_score(system: _api.RTTSystem, ctx: _api.CallContext, info: dict,
     s2 = 0.0
     for k in range(K):
         if float(cap_k[k].item()) <= 0 or float(torch.trace(Gt[k]).item()) <= 0:
+            continue
+        if cfg.calibration_cone:
+            s2 += cone_score((at[k] - ah[k]).cpu().numpy(), St[k].cpu().numpy()) ** 2
             continue
         tr = _api._block_x_coords(Gt[k], [at[k] - ah[k]], [St[k]])
         if tr is None:

@@ -4,14 +4,17 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "reference-tail-trust"
-version = "1.0.0"
-description = "Internal neural-network adaptation with reference-tail admission and reproducible audits"
+version = "1.1.0"
+description = "Change a deployed classifier with a guarantee: certified probability floors for any model update"
 readme = "README.md"
 requires-python = ">=3.11"
 authors = [
   {name = "Abdolvahab Khalili Sadaghiani"},
 ]
-keywords = ["graph-neural-networks", "adaptation", "risk-control", "reproducibility"]
+keywords = [
+  "model-updates", "safe-deployment", "negative-flips", "test-time-adaptation", "certified-machine-learning",
+  "distribution-shift", "graph-neural-networks", "conformal-prediction", "risk-control", "pytorch",
+]
 classifiers = [
   "Development Status :: 4 - Beta",
   "Intended Audience :: Science/Research",
@@ -21,6 +24,7 @@ classifiers = [
   "Programming Language :: Python :: 3.13",
   "Topic :: Scientific/Engineering :: Artificial Intelligence",
 ]
+urls = {Paper = "https://arxiv.org/abs/2609.34904", Source = "https://github.com/VKHS/RTT", Issues = "https://github.com/VKHS/RTT/issues"}
 dependencies = [
   "torch>=2.5,<3",
   "numpy>=1.26,<3",
@@ -33,7 +37,8 @@ dependencies = [
 [project.optional-dependencies]
 data = ["pandas>=2.1,<3", "ogb==1.3.6", "folktables==0.0.12", "tqdm>=4.66,<5"]
 image = ["torchvision>=0.20,<0.30"]
-dev = ["pytest>=8,<10", "build>=1.2,<2", "setuptools>=68", "wheel"]
+examples = ["scikit-learn>=1.3"]
+dev = ["scikit-learn>=1.3", "pytest>=8,<10", "build>=1.2,<2", "setuptools>=68", "wheel"]
 
 [project.scripts]
 rtt = "rtt.cli:main"

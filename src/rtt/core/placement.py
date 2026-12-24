@@ -41,17 +41,68 @@ def seeded_growth_ratios(system: _api.RTTSystem, ctx: _api.CallContext, H_row: f
     return out
 
 
+STEP_GRID = 32          # step lengths tried at the last depth, where the remainder is not quadratic
+
+
+def replay_cells(system: _api.RTTSystem, ctx: _api.CallContext, info: dict):
+    """Net gain and charge of the best single-candidate step of every role block at one open depth.
+
+    A step t * D^m on the rows of one block is scored with the full-loss slope and the
+    remainder of the gate's objective, and billed as the gate bills it: the contract at the
+    early depths, the smaller of contract and envelope in the window, and the exact one-sided
+    price at the last depth. ``placement_charge="contract"`` keeps the first release's rule,
+    which billed the contract at every depth.
+    """
+    cfg, inc = system.cfg, system.inc
+    K, l, rows, roles = cfg.K_roles, info["l"], info["rows"], info["roles"]
+    D = info["D"].to(torch.float64)                                         # [M, n, d]
+    M = D.shape[0]
+    norms = torch.linalg.norm(D, dim=2).t()                                 # [n, M]
+
+    def per_block(values):
+        return torch.zeros(K, M, dtype=torch.float64, device=D.device).index_add(0, roles, values)
+    g_true = _api.true_slope_field(system, ctx, l, info["Hbar"])[rows].to(torch.float64)
+    slope = per_block(torch.einsum("mnd,nd->nm", D, g_true))
+    contract = per_block(info["lam"][rows].to(torch.float64).view(-1, 1) * norms)
+    curvature = per_block(info["xi"][rows].to(torch.float64).view(-1, 1) * norms * norms)
+    kind = cfg.depth_kind(l) if cfg.placement_charge == "certified" else "contract"
+    w, blocks = ctx.w64[ctx.q_idx].view(-1, 1), list(range(K))
+    if kind == "last":
+        U = system._last_depth_U(ctx, rows, roles, info["D"], blocks)       # [nq, C, K M]
+        z = inc.logits(info["Hbar"])[ctx.q_idx].to(torch.float64)
+        mean = (torch.softmax(z, 1).unsqueeze(2) * U).sum(1)
+        low, base = U.min(1).values, torch.logsumexp(z, 1, keepdim=True)
+        net, charge = -torch.ones(K, M, dtype=torch.float64, device=D.device), torch.zeros(K, M, dtype=torch.float64, device=D.device)
+        for step in range(1, STEP_GRID + 1):
+            t = step / STEP_GRID
+            lift = torch.logsumexp(z.unsqueeze(2) + t * U, 1) - base
+            value = -slope * t - (w * (lift - t * mean)).sum(0).view(K, M) / cfg.omega
+            better = value > net
+            net = torch.where(better, value, net)
+            charge = torch.where(better, (w * (lift - t * low)).sum(0).view(K, M), charge)
+    else:
+        q = 0.5 * (1.0 + cfg.rho_D) / cfg.omega * curvature
+        t = torch.where(q > 0, -slope / (2.0 * q).clamp_min(1e-300), torch.ones_like(q)).clamp(0.0, 1.0)
+        net, charge = -slope * t - q * t * t, contract * t
+        if kind == "window":
+            U, p = system._window_U(ctx, l, info["Hbar"], rows, roles, info["D"], blocks)
+            envelope = (w * ((p.unsqueeze(2) * U).sum(1) - U.min(1).values)).sum(0).view(K, M)
+            charge = torch.minimum(charge, envelope * t + 0.5 * curvature * t * t)
+    net = torch.where((contract > 0) & (slope < 0), net, torch.zeros_like(net)).clamp_min(0.0)
+    best, where = net.max(1)
+    paid = charge.gather(1, where.view(-1, 1)).squeeze(1)
+    return best.cpu().numpy(), torch.where(best > 0, paid, torch.zeros_like(paid)).cpu().numpy()
+
+
 def run_placement(system: _api.RTTSystem, env: _api.BaseEnv, cfg: _api.RTTConfig, episodes: int, seed: int) -> dict:
-    """Efficiency placement.  On replayed <=2017 episodes (policy executed with uniform
-    caps), every (depth, role) cell is scored by the best certified-quadratic net gain
-    of a scaled step along one of its candidates, using full-loss slopes, per certified
-    nat of contract charge.  Caps are then water-filled in order of efficiency until the
-    expected per-call spend reaches expected_spend_frac * H+."""
+    """Efficiency placement.  On replayed fitting episodes (policy executed with uniform
+    caps), every (depth, role) cell is scored by the gain per certified nat of its best
+    single-candidate step (``replay_cells``).  Caps are then water-filled in order of
+    efficiency until the expected per-call spend reaches expected_spend_frac * H+."""
     K = cfg.K_roles
     T = cfg.T
     gain = np.zeros((T, K))
     spend = np.zeros((T, K))
-    cnt = np.zeros((T, K))
     real_gain = np.zeros((T, K))
     real_spend = np.zeros((T, K))
     ratios: Dict[int, List[np.ndarray]] = {l: [] for l in range(T + 1)}
@@ -64,34 +115,9 @@ def run_placement(system: _api.RTTSystem, env: _api.BaseEnv, cfg: _api.RTTConfig
         system.prepare_call(ctx, time_prefix=False)
 
         def hook(info):
-            l = info["l"]
-            rows = info["rows"]
-            g_true = _api.true_slope_field(system, ctx, l, info["Hbar"])[rows].to(torch.float64)
-            D = info["D"].to(torch.float64)
-            roles = info["roles"]
-            lam_rows = info["lam"][rows].to(torch.float64)
-            xi_rows = info["xi"][rows].to(torch.float64)
-            M = D.shape[0]
-            a_i = torch.einsum("mnd,nd->nm", D, g_true)                      # [n, M]
-            nrm = torch.linalg.norm(D, dim=2).t()                              # [n, M]
-            a_k = torch.zeros(K, M, dtype=torch.float64, device=D.device).index_add(0, roles, a_i)
-            s_k = torch.zeros(K, M, dtype=torch.float64, device=D.device).index_add(0, roles, lam_rows.view(-1, 1) * nrm)
-            q_k = torch.zeros(K, M, dtype=torch.float64, device=D.device).index_add(
-                0, roles, xi_rows.view(-1, 1) * nrm * nrm) * (0.5 * (1.0 + cfg.rho_D) / cfg.omega)
-            a_k, s_k, q_k = a_k.cpu().numpy(), s_k.cpu().numpy(), q_k.cpu().numpy()
-            for k in range(K):
-                best_g, best_s = 0.0, 0.0
-                for m in range(M):
-                    if s_k[k, m] <= 0 or a_k[k, m] >= 0:
-                        continue
-                    st = 1.0 if q_k[k, m] <= 0 else min(1.0, -a_k[k, m] / (2.0 * q_k[k, m]))
-                    gnet = -a_k[k, m] * st - q_k[k, m] * st * st
-                    if gnet > best_g:
-                        best_g, best_s = gnet, s_k[k, m] * st
-                if best_s > 0:
-                    gain[l, k] += best_g
-                    spend[l, k] += best_s
-                cnt[l, k] += 1
+            best_gain, paid = replay_cells(system, ctx, info)
+            gain[info["l"]] += best_gain
+            spend[info["l"]] += paid
 
         def post(info):
             l = info["l"]

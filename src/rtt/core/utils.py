@@ -170,6 +170,15 @@ def set_global_seeds(seed: int) -> None:
         torch.manual_seed(seed)
 
 
+@contextlib.contextmanager
+def seeded_init(seed: int):
+    """Layers built inside draw their first weights from ``seed`` alone. The state of the
+    global generator neither matters nor changes."""
+    with torch.random.fork_rng(devices=[]):
+        torch.default_generator.manual_seed(int(seed))
+        yield
+
+
 class Timer:
     def __init__(self, sync: bool = True):
         self.sync = sync

@@ -26,7 +26,7 @@ class AdamW:
     def __init__(self, params, lr: float = 1e-3, betas=(0.9, 0.999), eps: float = 1e-8,
                  weight_decay: float = 0.0):
         self.params = [p for p in params if p.requires_grad]
-        self.lr = lr
+        self.lr = self.base_lr = lr
         self.b1, self.b2 = betas
         self.eps = eps
         self.wd = weight_decay
@@ -105,13 +105,13 @@ class TanhDiffusionIncumbent(nn.Module):
         self.in_dim = int(in_dim)
         self.hidden = int(cfg.hidden)
         self.num_classes = int(num_classes)
-        g = torch.Generator().manual_seed(int(seed)) if hasattr(torch, "Generator") else None
-        self.enc1 = nn.Linear(in_dim, cfg.enc_hidden)
-        self.enc2 = nn.Linear(cfg.enc_hidden, cfg.hidden)
+        with _api.seeded_init(seed):
+            self.enc1 = nn.Linear(in_dim, cfg.enc_hidden)
+            self.enc2 = nn.Linear(cfg.enc_hidden, cfg.hidden)
+            self.head = nn.Linear(cfg.hidden, num_classes)
         d = cfg.hidden
         V0 = np.random.default_rng(_api.stable_seed("V", seed)).standard_normal((d, d)).astype(np.float32) / math.sqrt(d)
         self.V = nn.Parameter(torch.from_numpy(V0))
-        self.head = nn.Linear(cfg.hidden, num_classes)
         u0 = np.random.default_rng(_api.stable_seed("u", seed)).standard_normal(d).astype(np.float32)
         self.register_buffer("u_pi", torch.from_numpy(u0 / np.linalg.norm(u0)))
         self.register_buffer("temperature", torch.tensor(1.0))

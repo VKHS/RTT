@@ -9,6 +9,9 @@ All stages run one after another. The tasks of a stage run in parallel worker
 processes, and the gate of a stage must pass before the next stage starts. Running
 the same command again resumes the suite: completed tasks are kept.
 
+``--core`` keeps the method, its correctors and the output rules, and leaves out the
+fine-tuned models, the swaps and the sweeps. It is the choice for further training seeds.
+
 Follow a run with   tail -f SUITE/logs/*.out SUITE/logs/*.err
 Results are packed into SUITE/outputs/minimal.zip (configuration, tables, figures,
 summaries) and SUITE/outputs/full.zip (also every per-call record, artifact and log).
@@ -116,6 +119,17 @@ def run_stage(args, stage: str) -> None:
     say(f"{stage} finished in {(time.time() - started) / 60:.1f} min")
 
 
+def keep_core(suite: Path) -> None:
+    """Reduce the task lists of a new suite to the method and its matched comparisons."""
+    sys.path.insert(0, str(ROOT))
+    from rtt_pipeline import choose_core
+    for stage in STAGES:
+        path = suite / "000_MANIFEST" / f"tasks_{stage}.tsv"
+        lines = path.read_text().splitlines()
+        tasks = [line for line, task in zip(lines[1:], read_tasks(suite, stage)) if choose_core(stage, task)]
+        path.write_text("\n".join([lines[0], *tasks]) + "\n")
+
+
 def pack(suite: Path) -> None:
     """Two archives: what one reads first, and everything."""
     outputs = suite / "outputs"
@@ -147,6 +161,7 @@ def main(argv=None) -> int:
     parser.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) // 2))
     parser.add_argument("--threads", type=int, default=1, help="threads of each worker")
     parser.add_argument("--stages", nargs="*", default=list(STAGES), choices=STAGES)
+    parser.add_argument("--core", action="store_true", help="only the method and its matched comparisons")
     parser.add_argument("--breadth", type=int, default=0, help="1 adds the external proposals")
     parser.add_argument("--swap_heads", type=int, default=0, help="1 adds the mean-pooled and probe-slope heads")
     parser.add_argument("--dev_groups", nargs="*", default=["budget", "rowbudget"],
@@ -165,6 +180,8 @@ def main(argv=None) -> int:
             extra += ["--config", str(args.config.resolve())]
         if call(args, "init", extra) != 0:
             raise SystemExit(f"Initialisation failed; see {args.suite}/logs/init.err")
+        if args.core:
+            keep_core(args.suite)
         say(f"created {args.suite}")
     for stage in args.stages:
         run_stage(args, stage)

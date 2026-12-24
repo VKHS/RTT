@@ -1,0 +1,77 @@
+{
+  "hidden": 64,
+  "enc_hidden": 128,
+  "head_hidden": 64,
+  "adapter_hidden": 256,
+  "inc_epochs": 400,
+  "inc_patience": 60,
+  "nq": 512,
+  "call_sizes": [
+    512
+  ],
+  "audit_year": 2018,
+  "transfer_year": 2019,
+  "stale_year_cutoff": 2017,
+  "reserved_nodes": 768,
+  "open_first": 31,
+  "b_window": 4,
+  "spectral_bound": "power",
+  "reference_dtype": "float64",
+  "exact_row_price": true,
+  "row_trim_nats": 16.0,
+  "proposal_kind": "frontier",
+  "frontier_budgets": [
+    0.02,
+    0.05
+  ],
+  "proposal_episodes": 800,
+  "head_episodes": 400,
+  "corrector_episodes": 800,
+  "lr_schedule": "cosine",
+  "node_weight_loss": "gain",
+  "primary_corrector": "corr_2hop",
+  "crossfit_folds": 3,
+  "crossfit_episodes": 400,
+  "placement_charge": "certified",
+  "placement_episodes": 64,
+  "growth_calls": 32,
+  "n_r": 128,
+  "calibration_cone": true,
+  "members": [
+    "m4_25zeta"
+  ],
+  "swaps": [],
+  "swap_calls": 0,
+  "selection_pool_calls": 150,
+  "dev_N": 96,
+  "budget_sweep_multipliers": [
+    1.0,
+    2.5,
+    5.0,
+    10.0,
+    25.0,
+    50.0
+  ],
+  "row_budgets": [
+    0.25,
+    0.5,
+    1.0,
+    2.0
+  ],
+  "audit_N_mixture": 256,
+  "audit_N_component": 8,
+  "transfer_N": 0,
+  "release_accuracy_drop": 1.0,
+  "release_flip_fraction": 0.02,
+  "diag_exact_depth_calls": 24,
+  "checker_planted_violations": 1000,
+  "checker_hp_certificates": 20,
+  "planted_gammas": [
+    0.0,
+    0.1,
+    0.3,
+    0.5
+  ],
+  "planted_head_episodes": 200,
+  "planted_proposal_episodes": 400
+}

@@ -8,6 +8,7 @@ from ._imports import (
     Optional,
     TORCH_AVAILABLE,
     Tuple,
+    math,
     np,
     time,
     torch,
@@ -25,10 +26,50 @@ def uniform_caps(cfg: _api.RTTConfig) -> np.ndarray:
     return caps
 
 
+def set_learning_rate(optimizers, cfg: _api.RTTConfig, step: int, steps: int) -> None:
+    """One schedule for every learned part, the correctors included."""
+    factor = 1.0 if cfg.lr_schedule == "constant" else 0.5 * (1.0 + math.cos(math.pi * step / max(1, steps)))
+    for optimizer in optimizers:
+        optimizer.lr = optimizer.base_lr * factor
+
+
+def train_frontier_proposal(system: _api.RTTSystem, env: _api.BaseEnv, cfg: _api.RTTConfig, steps: int, seed: int,
+                            pool: str = "fit") -> dict:
+    """The posterior behind the frontier proposal: cross-entropy on the scored rows of fitting calls."""
+    _api.set_global_seeds(seed)
+    prop = system.proposal
+    for p in prop.parameters():
+        p.requires_grad_(True)
+    opt = _api.AdamW(prop.parameters(), lr=cfg.lr_heads, weight_decay=cfg.wd_heads)
+    losses, gains, t0 = [], [], time.time()
+    for s in range(steps):
+        set_learning_rate([opt], cfg, s, steps)
+        ctx = env.build(env.generator.make("phase2_proposal", pool, "mixture", s))
+        system.prepare_call(ctx, time_prefix=False)
+        z, posterior = prop.predict(ctx.inc_states[-1].detach(), ctx)
+        loss = F.nll_loss(torch.log(posterior.clamp_min(1e-12)), ctx.y_q)
+        opt.zero_grad()
+        loss.backward()
+        _api.clip_grad_norm(list(prop.parameters()), 5.0)
+        opt.step()
+        losses.append(float(loss.item()))
+        gains.append(float(F.cross_entropy(z, ctx.y_q).item()) - losses[-1])
+        if (s + 1) % max(1, steps // 10) == 0:
+            _api.log(f"[PROPOSAL] step {s+1}/{steps} posterior CE={np.mean(losses[-100:]):.4f} "
+                     f"better than the incumbent by {np.mean(gains[-100:]):+.5f} ({time.time()-t0:.0f}s)")
+    for p in prop.parameters():
+        p.requires_grad_(False)
+    prop.eval()
+    return {"steps": steps, "final_ce": float(np.mean(losses[-100:])), "posterior_gain": float(np.mean(gains[-100:])),
+            "price_weight": 0.0}
+
+
 def train_native_proposal(system: _api.RTTSystem, env: _api.BaseEnv, cfg: _api.RTTConfig, steps: int, seed: int,
                           pool: str = "fit") -> dict:
     """The learned update: minimise terminal CE of the raw update (proposal_raw_weight on
     both norm-trimmed candidates at every proposal depth) on fitting episodes."""
+    if isinstance(system.proposal, _api.FrontierProposal):
+        return train_frontier_proposal(system, env, cfg, steps, seed, pool)
     _api.set_global_seeds(seed)
     prop = system.proposal
     inc = system.inc
@@ -45,6 +86,7 @@ def train_native_proposal(system: _api.RTTSystem, env: _api.BaseEnv, cfg: _api.R
     depths = set(cfg.proposal_depths or cfg.open_depths())
     t0 = time.time()
     for s in range(steps):
+        set_learning_rate(opts, cfg, s, steps)
         ctx = env.build(gen.make("phase2_proposal", pool, "mixture", s))
         system.prepare_call(ctx, time_prefix=False)
         W = inc.weight()
@@ -52,7 +94,7 @@ def train_native_proposal(system: _api.RTTSystem, env: _api.BaseEnv, cfg: _api.R
         for l in range(min(depths), cfg.T):
             H = inc.transition(H, ctx.H0, ctx.op, W, ctx, l, differentiable=True)
             if l in depths:
-                H = H + cfg.proposal_raw_weight * _api.norm_trim(prop.candidates(H, l, ctx), cfg.row_trim).sum(0)
+                H = H + cfg.proposal_raw_weight * _api.norm_trim(prop.candidates(H, l, ctx), system.row_trim).sum(0)
         z = inc.logits(H[ctx.q_idx])
         ce = F.cross_entropy(z, ctx.y_q)
         reference = ctx.inc_logits[ctx.q_idx].detach()
@@ -137,6 +179,7 @@ class GateReplay:
 
     def seen(self, info: dict) -> None:
         self._seen = {k: info[k].detach() for k in ("rows", "roles", "theta", "rho", "cap_rows")}
+        self._seen["row_scale"] = info["row_scale"]
 
     def accepted(self, info: dict) -> None:
         self.steps[info["l"]] = {**self._seen, "t": info["t"]}
@@ -152,11 +195,32 @@ class GateReplay:
             step = self.steps.get(l)
             if step is not None:
                 rows = step["rows"]
-                cand = _api.norm_trim(system.proposal.candidates(H, l, ctx)[:, rows], cfg.row_trim)
-                D = _api.row_budget_trim(cand * step["theta"].view(1, -1, 1), step["rho"], step["cap_rows"])
+                cand = _api.norm_trim(system.proposal.candidates(H, l, ctx)[:, rows], system.row_trim) * step["theta"].view(1, -1, 1)
+                D = _api.row_budget_trim(cand, step["rho"], step["cap_rows"]) if step["row_scale"] is None \
+                    else cand * step["row_scale"].unsqueeze(2)
                 t = torch.from_numpy(step["t"].astype(np.float32)).to(D.device)[step["roles"]]
                 H = H.index_add(0, rows, torch.einsum("nm,mnd->nd", t, D))
         return inc.logits(H[ctx.q_idx])
+
+
+def scaled_step_loss(system: _api.RTTSystem, ctx: _api.CallContext, info: dict, theta, g_true):
+    """Loss change when every row takes theta_i times the centre of its candidate hull.
+
+    At the last depth this is the realised change of the weighted cross-entropy, exactly;
+    before it, the full-loss slope plus the curvature bound of the gate's objective. It is
+    divided by the total slope, so that calls and depths have comparable scales.
+    """
+    step = info["cand_nt"].detach().mean(0)
+    slope = (step * g_true).sum(1)
+    rows = info["rows"]
+    if system.cfg.depth_kind(info["l"]) == "last":
+        z = system.inc.logits(info["Hbar"])[rows].detach().to(torch.float64)
+        y = theta.to(torch.float64).unsqueeze(1) * (step.to(torch.float64) @ system.A64)
+        kl = torch.logsumexp(z + y, 1) - torch.logsumexp(z, 1) - (torch.softmax(z, 1) * y).sum(1)
+        remainder = (ctx.w64[rows] * kl).to(torch.float32)
+    else:
+        remainder = 0.5 * info["xi"][rows].detach().to(torch.float32) * (theta * torch.linalg.norm(step, dim=1)) ** 2
+    return (theta * slope + remainder).sum() / (slope.abs().sum() + 1e-30)
 
 
 def train_heads(system: _api.RTTSystem, env: _api.BaseEnv, cfg: _api.RTTConfig, steps: int, seed: int,
@@ -183,6 +247,7 @@ def train_heads(system: _api.RTTSystem, env: _api.BaseEnv, cfg: _api.RTTConfig, 
     t0 = time.time()
     A32 = system.A32
     for s in range(steps + joint_steps):
+        set_learning_rate([opt], cfg, s, steps + joint_steps)
         ctx = env.build(gen.make("phase2_heads", pool, "mixture", s))
         joint = s >= steps
         replay = GateReplay()
@@ -257,12 +322,15 @@ def train_heads(system: _api.RTTSystem, env: _api.BaseEnv, cfg: _api.RTTConfig, 
                 nb += 1
             if nb:
                 L_cov = L_cov / nb
-            # node weight: importance-weighted BCE on the sign of the true descent
             theta = heads.node_weight(feat_pre)
-            dsc = torch.einsum("mnd,nd->n", info["cand_nt"].detach(), g_true)
-            tgt = (dsc < 0).to(torch.float32)
-            wts = dsc.abs() / (dsc.abs().mean() + 1e-30)
-            L_theta = (wts * F.binary_cross_entropy(torch.clamp(theta, 1e-6, 1 - 1e-6), tgt, reduction="none")).mean()
+            if cfg.node_weight_loss == "gain":
+                L_theta = scaled_step_loss(system, ctx, info, theta, g_true)
+            else:
+                # first release: importance-weighted BCE on the sign of the true descent
+                dsc = torch.einsum("mnd,nd->n", info["cand_nt"].detach(), g_true)
+                tgt = (dsc < 0).to(torch.float32)
+                wts = dsc.abs() / (dsc.abs().mean() + 1e-30)
+                L_theta = (wts * F.binary_cross_entropy(torch.clamp(theta, 1e-6, 1 - 1e-6), tgt, reduction="none")).mean()
             loss = L_field + L_post + 0.1 * L_cov.to(torch.float32) + 0.5 * L_theta
             loss.backward()
             stats["field"].append(float(L_field.item()))
@@ -322,6 +390,7 @@ def train_tr_head(system: _api.RTTSystem, env: _api.BaseEnv, cfg: _api.RTTConfig
     K = cfg.K_roles
     losses = []
     for s in range(steps):
+        set_learning_rate([opt], cfg, s, steps)
         ctx = env.build(gen.make(f"phase2_{key}", "fit", "mixture", s))
         system.prepare_call(ctx, time_prefix=False)
 

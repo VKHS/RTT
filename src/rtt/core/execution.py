@@ -120,6 +120,11 @@ class RTTSystem:
         self._post_hook = None
 
     # ------------------------------------------------------------------
+    @property
+    def row_trim(self) -> float:
+        """Delta-bar, the largest norm of a candidate row; from ``row_trim_nats`` it follows the head's scale."""
+        return self.cfg.row_trim_nats / self.gamma if self.cfg.row_trim_nats > 0 else self.cfg.row_trim
+
     def depth_index(self, l: int) -> int:
         return l - self.cfg.open_first
 
@@ -274,6 +279,19 @@ class RTTSystem:
         radius = (1.0 - self.cfg.budget_reserve) * spec.H_row / self.gamma
         return torch.clamp(radius / Pi_n - r_next_rows, min=0.0) / max(1, n_left)
 
+    def trim_rows(self, cand, kind_d: str, Hbar, rows, rho, r_next_rows, cap_rows, spec: PolicySpec):
+        """Scale the candidates so that no admitted combination can break a row floor.
+
+        Before the last depth the norm of a step is what the certificate sees (Eq. 13). At the last
+        depth it sees the exact one-sided price of the step, on top of what earlier steps put on the row.
+        Returns the scaled candidates and, at the last depth, the scales.
+        """
+        if kind_d != "last" or not self.cfg.exact_row_price or not math.isfinite(spec.H_row):
+            return _api.row_budget_trim(cand, rho, cap_rows), None
+        allowance = (1.0 - self.cfg.budget_reserve) * spec.H_row - self.gamma * r_next_rows.to(torch.float64)
+        scale = _api.exact_row_scale(cand, self.inc.logits(Hbar)[rows], self.A64, allowance, cap_rows)
+        return cand * scale.unsqueeze(2), scale
+
     # ------------------------------------------------------------------
     def run(self, ctx: _api.CallContext, spec: PolicySpec, hook: Optional[Callable] = None,
             stop_after: Optional[int] = None, keep_records: bool = True,
@@ -319,7 +337,7 @@ class RTTSystem:
                 td = time.perf_counter()
                 if spec.kind == "raw":
                     cand = (self.proposal if self.raw_proposal is None else self.raw_proposal).candidates(Hbar, l, ctx)
-                    cand = _api.norm_trim(cand, spec.row_trim if spec.row_trim is not None else cfg.row_trim)
+                    cand = _api.norm_trim(cand, spec.row_trim if spec.row_trim is not None else self.row_trim)
                     v = cfg.proposal_raw_weight * cand.sum(0)
                     rec = DepthRecord(depth=l, kind="raw", step_norm=float(torch.linalg.norm(v).item()))
                     records[l] = rec
@@ -397,7 +415,7 @@ class RTTSystem:
         del cand_full
         if adversary is not None and "candidates" in adversary:
             cand = adversary["candidates"](ctx, l, Hbar, rows)
-        trim = spec.row_trim if spec.row_trim is not None else cfg.row_trim
+        trim = spec.row_trim if spec.row_trim is not None else self.row_trim
         omega = spec.omega if spec.omega is not None else cfg.omega
         cand_nt = _api.norm_trim(cand, trim)
         lens_full = torch.softmax(inc.logits(Hbar), dim=1)
@@ -409,7 +427,7 @@ class RTTSystem:
         cap_l = torch.from_numpy(caps[l].astype(np.float32)).to(Hbar.device)
         cap_rows = cap_l[roles]
         fmode = spec.feature_mode
-        s_pre = _api.support_features(cand_nt, self.probes, fmode, scale=cfg.row_trim)
+        s_pre = _api.support_features(cand_nt, self.probes, fmode, scale=self.row_trim)
         h0_lens = ctx.cache["h0_lens"]
         xn = ctx.cache["x_norm"]
         hn = ctx.cache["h0_norm"]
@@ -420,10 +438,10 @@ class RTTSystem:
                                       rho_full, s_pre, self.gamma, h_row_feat, xn, hn)
         with torch.no_grad():
             theta = heads.node_weight(feat_pre)
-        D = _api.row_budget_trim(cand_nt * theta.view(1, -1, 1), rho, cap_rows)
+        D, row_scale = self.trim_rows(cand_nt * theta.view(1, -1, 1), kind_d, Hbar, rows, rho, r_next[rows], cap_rows, spec)
         if adversary is not None and "post_trim" in adversary:
             D = adversary["post_trim"](D, rows)
-        s_post = _api.support_features(D, self.probes, fmode, scale=cfg.row_trim)
+        s_post = _api.support_features(D, self.probes, fmode, scale=self.row_trim)
         feat = _api.build_row_features(rows, ctx, di, self.n_open, lens_full, nbr_lens, h0_lens, lam, r_prov, rho_full,
                                   s_post, self.gamma, h_row_feat, xn, hn)
         unit2 = (self.gamma / float(ctx.spec.nq)) ** 2
@@ -458,7 +476,7 @@ class RTTSystem:
         rec.kappa = kappa
         rec.omega = omega
         if hook is not None:
-            hook(dict(l=l, di=di, rows=rows, feat=feat, feat_pre=feat_pre, cand_nt=cand_nt, rho=rho,
+            hook(dict(l=l, di=di, rows=rows, feat=feat, feat_pre=feat_pre, cand_nt=cand_nt, rho=rho, row_scale=row_scale,
                       cap_rows=cap_rows, roles=roles, theta=theta, D=D, lens_rows=lens_full[rows],
                       E_hops=E_hops, lam=lam, xi=xi, Hbar=Hbar, g=g_rows, sig2=sig2, pB=pB, adj=adj_l,
                       posterior_rows=prows, posterior_state=post_state))
