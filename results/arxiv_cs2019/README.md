@@ -1,6 +1,8 @@
 # arXiv-CS-2019, measured
 
-The first complete study of the native engine on real data. All tables are in [TABLES.md](TABLES.md), one line per call and policy is in [`calls/`](calls/), and the figure is on the [front page](../../README.md#measured-with-this-repository). The graph, the data roles and the registered settings are described [with the experiment](../../experiments/arxiv_cs2019/).
+The first complete study of the native engine on real data. All tables are in [TABLES.md](TABLES.md), and one line per call and policy is in [`calls/`](calls/). The graph, the data roles and the registered settings are described [with the experiment](../../experiments/arxiv_cs2019/). A later study, [arXiv-Math-2019](../arxiv_math2019/), lets the update learn from papers that the frozen network has not seen.
+
+![(a) forest plot of the mean gain of thirteen policies: guarded fine-tuning 29.6, one-pass corrector 22.2, RTT 17.9, unguarded fine-tuning up to 49.1; (b) the loss increase that the worst labels could cause: at most 50 for every guaranteed policy, 220 to 1,900 for fine-tuned models without a guard; (c) gain by call size: RTT falls to zero in calls of 64 papers, the others keep theirs; (d) share of calls that get worse: 28% for the corrector at 64 papers, 0.2% for RTT](../../docs/figures/measured_arxiv_cs2019.png)
 
 ## Result in short
 

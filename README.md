@@ -167,28 +167,28 @@ python experiments/arxiv_architectures/run.py --download --models gcn --seeds 1 
 
 ### The whole method, from training to release decision
 
-The [first study](results/arxiv_cs2019/) runs the paper's own engine on computer-science papers: a 32-step network, 26 policies, and calls with shifted degrees, stale caches, noisy features and missing citations.
+The paper's own engine on [19,760 mathematics papers](results/arxiv_math2019/) that played no part in its design: a 32-step network trained on papers up to 2015, an update that learns from 2016, calibration and selection on 2017, and one audit on 2018. The calls have shifted degrees, stale caches, noisy features or missing citations. All of it was trained and audited two times.
 
-![(a) forest plot of the mean gain of thirteen policies: guarded fine-tuning 29.6, one-pass corrector 22.2, RTT 17.9, unguarded fine-tuning up to 49.1; (b) the loss increase that the worst labels could cause: at most 50 for every guaranteed policy, 220 to 1,900 for fine-tuned models without a guard; (c) gain by call size: RTT falls to zero in calls of 64 papers, the others keep theirs; (d) share of calls that get worse: 28% for the corrector at 64 papers, 0.2% for RTT](docs/figures/measured_arxiv_cs2019.png)
+![(a) mean gain of six policies in every training run: RTT 68 to 90, one-pass corrector 78 to 100, guarded fine-tuning 92 to 97, unguarded fine-tuning 121 to 130; (b) the loss increase that the worst labels could cause: at most 50 for every guaranteed policy, about 1,300 for the fine-tuned model without a guard; (c) gain by call size: RTT falls to zero in calls of 64 papers, the others keep theirs; (d) share of calls that get worse: none for RTT, 1.8% for the corrector at 64 papers](docs/figures/measured_arxiv_math2019.png)
 
-| 768 calls of 512 papers | Gain, 10⁻³ nats [95% CI] | Calls that get worse | Largest loss under the worst labels, nats |
+| 512 calls of 512 papers, two training runs | Gain, 10⁻³ nats (lowest to highest run) | Calls that get worse | Largest loss under the worst labels, nats |
 |---|---:|---:|---:|
-| RTT | 17.9 [17.4, 18.5] | 3 | 0.047 |
-| One-pass corrector | 22.2 [21.4, 22.9] | 10 | 0.050 |
-| Trust region | 5.1 [5.0, 5.2] | 0 | 0.005 |
-| Fine-tuned (PCT), guarded (400 other calls) | 29.6 [28.6, 30.7] | 0 | 0.050 |
-| Fine-tuned (PCT), no guard | 49.1 [48.0, 50.2] | 0 | 0.973 |
+| RTT | 78.9 (68.2 to 89.6) | 0 | 0.046 |
+| One-pass corrector | 89.2 (78.0 to 100.4) | 0 | 0.050 |
+| Fine-tuned (PCT), guarded | 94.4 (91.7 to 97.1) | 0 | 0.050 |
+| Fine-tuned (PCT), no guard | 125.5 (120.9 to 130.2) | 0 | 1.486 |
 
-- **Every certificate held.** RTT released all 1,728 calls of the audit at the first check. A second run of the frozen network, made only for this comparison, found every one of them inside its certificate. The checker also rejected all 20,000 planted violations.
-- **RTT holds back when the evidence is thin.** In calls of 64 papers it changes 6 of 400 and makes one worse. The corrector makes 28% of them worse.
-- **The guard around a fine-tuned model gains the most** of all policies with a guarantee, and needs two model runs. PCT is positive-congruent training, which keeps the answers that today's model gets right.
-- **The update has to learn from data that the frozen network has not seen.** Here it learned from the network's own training papers. In a [second training run](results/arxiv_cs2019_seed2/) there was little left to learn from them: RTT leaves 157 of 256 calls unchanged, gains 0.8 and makes 2 calls worse. The corrector gains 2.7 and makes 57 worse. The six networks above keep a year of papers aside for the update.
-- **Time.** On one CPU core RTT takes 3.3 times as long as the frozen network in this engine, and the guard 2.1 times. The 1.42 times of the paper is for a GPU and has not been measured with this repository.
+- **No call gets worse, and the release rule of the paper holds.** The first run passes all ten statements, among them at most 1.16% regressing calls at 95% confidence (0 of 256), and 1.85% in each of six populations of 160 calls.
+- **Every certificate held.** All 1,520 calls were released at the first check. A second run of the frozen network, made only for this comparison, found every one of them inside its certificate. The checker also rejected all 20,000 planted violations.
+- **RTT keeps 88% of the corrector's gain.** The guard around a fine-tuned model gains 94.4 and needs two model runs. PCT is positive-congruent training, which keeps the answers that today's model gets right.
+- **RTT holds back in small calls.** In calls of 64 papers it leaves 391 of 400 unchanged, and none gets worse. Where the update is good, as here, this gives away gain. Where it is not, it protects: on computer-science papers the corrector makes 28% of such calls worse, RTT one of 400.
+- **The update has to learn from data that the frozen network has not seen.** In the [first study](results/arxiv_cs2019/), on computer-science papers, it learned from the network's own training papers. RTT gained 17.9 in one run and 0.8 in the other.
+- **Time.** On one CPU core RTT takes 2.9 times as long as the frozen network in this engine, and the guard 2.0 times. The 1.42 times of the paper is for a GPU and has not been measured with this repository.
 
-The [records, all tables and what did not work](results/arxiv_cs2019/) are in the repository, and [EVIDENCE.md](docs/EVIDENCE.md) goes through the paper claim by claim.
+[EVIDENCE.md](docs/EVIDENCE.md) goes through the paper claim by claim. All records, tables and what did not work are in [`results/`](results/).
 
 ```bash
-bash experiments/arxiv_cs2019/run_native.sh outputs/cs2019     # the whole first study, about four hours on two CPU cores
+bash experiments/arxiv_math2019/run_native.sh outputs/math2019     # all three runs, about eight hours on two CPU cores
 ```
 
 ## How RTT works, in pictures

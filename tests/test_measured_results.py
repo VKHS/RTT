@@ -14,6 +14,8 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 STUDY = ROOT / "results/arxiv_cs2019"
 CONFIGS = ROOT / "experiments/arxiv_cs2019"
+MATHEMATICS = ROOT / "results/arxiv_math2019"
+RUNS = sorted(MATHEMATICS.glob("seed*"))
 
 
 def table(name):
@@ -22,9 +24,13 @@ def table(name):
 
 
 @functools.lru_cache(maxsize=None)
-def records(name):
-    with gzip.open(STUDY / "calls" / f"{name}.csv.gz", "rt", newline="") as stream:
+def records(name, folder=STUDY):
+    with gzip.open(folder / "calls" / f"{name}.csv.gz", "rt", newline="") as stream:
         return list(csv.DictReader(stream))
+
+
+def numbers(rows, policy, key):
+    return np.array([float(r[key]) for r in rows if r["policy"] == policy])
 
 
 @pytest.fixture(scope="module")
@@ -56,10 +62,12 @@ def test_every_table_row_follows_from_the_call_records(mixture):
         assert 1e3 * gains.mean() == pytest.approx(float(row["gain_milli"]), abs=1e-6)
 
 
-def test_released_calls_keep_both_budgets(mixture):
-    config = json.loads((STUDY / "config.json").read_text())["config"]
-    calls = mixture + records("audit_components") + records("audit_call_size")
-    for r in calls:
+@pytest.mark.parametrize("folder", [STUDY, *RUNS], ids=lambda f: "/".join(f.parts[-2:]))
+def test_released_calls_keep_both_budgets(folder):
+    config = json.loads((folder / "config.json").read_text())["config"]
+    names = [f.name.removesuffix(".csv.gz") for f in (folder / "calls").glob("audit_*.csv.gz") if "row_groups" not in f.name]
+    assert {"audit_mixture", "audit_components"} <= set(names)
+    for r in (r for name in names for r in records(name, folder)):
         if r["policy"].startswith(("rtt_registered", "guard_")):
             assert float(r["exact_S_plus"]) <= config["H_plus"] and float(r["max_row_dinf"]) <= config["H_row"]
             if r["cert_damage"]:
@@ -69,13 +77,13 @@ def test_released_calls_keep_both_budgets(mixture):
             assert float(r["max_row_dinf"]) <= config["H_row"] + 1e-5
 
 
-@pytest.mark.parametrize("folder", ["arxiv_cs2019", "arxiv_cs2019_seed2"])
-def test_readable_tables_are_current(folder):
+def test_readable_tables_are_current():
     specification = importlib.util.spec_from_file_location("summarise_results", ROOT / "scripts/summarise_results.py")
     module = importlib.util.module_from_spec(specification)
     specification.loader.exec_module(module)
-    folder = ROOT / "results" / folder
-    assert module.tables(folder) == (folder / "TABLES.md").read_text()
+    for folder in (STUDY, ROOT / "results/arxiv_cs2019_seed2", *RUNS):
+        assert module.tables(folder) == (folder / "TABLES.md").read_text(), folder
+    assert module.tables_over_runs(MATHEMATICS) == (MATHEMATICS / "TABLES.md").read_text()
 
 
 @pytest.fixture(scope="module")
@@ -189,67 +197,91 @@ def test_front_page_quotes_the_study_of_updates_correctly(updates):
     assert next(call for (call, _), value in zip(study["budgets"], forest) if value > 0.9 * change["fashion_mnist", "stronger", "update"]) == 4 * study["budgets"][study["main"]][0]
 
 
-# name in the README: (records, policy)
-README_ROWS = {
-    "RTT": ("audit_mixture", "rtt_registered"),
-    "One-pass corrector": ("audit_mixture", "corr_2hop"),
-    "Trust region": ("audit_mixture", "tr_matched"),
-    "Fine-tuned (PCT), guarded (400 other calls)": ("audit_call_size", "guard_ft_pct"),
-    "Fine-tuned (PCT), no guard": ("audit_mixture", "ft_pct"),
-}
-
-
 def measured_section() -> str:
     text = (ROOT / "README.md").read_text()
     return text[text.index("## Measured with this repository"):text.index("## How RTT works, in pictures")].replace("&nbsp;", " ")
 
 
-def test_every_row_of_the_readme_table_follows_from_the_records():
-    found = {}
-    for line in measured_section().splitlines():
-        cells = [c.strip() for c in line.strip().strip("|").split("|")]
-        if cells[0] in README_ROWS:
-            found[cells[0]] = cells[1:]
-    assert found.keys() == README_ROWS.keys()
-    for name, cells in found.items():
-        table_name, policy = README_ROWS[name]
-        rows = [r for r in records(table_name) if r["policy"] == policy and r["nq"] == "512"]
-        gain = 1e3 * np.array([float(r["gain"]) for r in rows])
-        half = 1.96 * gain.std(ddof=1) / len(gain) ** 0.5
-        assert cells[0] == f"{gain.mean():.1f} [{gain.mean() - half:.1f}, {gain.mean() + half:.1f}]", name
-        assert int(cells[1]) == sum(r["regress"] == "1" for r in rows), name
-        assert cells[2] == f"{max(float(r['exact_S_plus']) for r in rows):.3f}", name
+# --------------------------------------------------------------------------
+# The whole method on arXiv-Math-2019
+def test_every_run_used_its_registered_configuration():
+    configs = ROOT / "experiments/arxiv_math2019"
+    assert len(RUNS) > 1
+    for seed, folder in enumerate(RUNS, 1):
+        recorded = json.loads((folder / "config.json").read_text())["config"]
+        assert folder.name == f"seed{seed}" and recorded["seed"] == seed
+        registered = json.loads((configs / ("native_config.json" if seed == 1 else "replicate_config.json")).read_text())
+        for key, value in registered.items():
+            assert recorded[key] == value, (seed, key)
+        assert {r["index"] for r in records("audit_mixture", folder)} == {str(i) for i in range(registered["audit_N_mixture"])}
 
 
-def test_the_second_training_run_is_quoted_correctly():
-    folder = ROOT / "results/arxiv_cs2019_seed2"
-    recorded = json.loads((folder / "config.json").read_text())["config"]
+def test_front_page_table_of_the_whole_method():
+    runs = [records("audit_mixture", folder) for folder in RUNS]
+    text = measured_section()
+    for name, policy in (("RTT", "rtt_registered"), ("One-pass corrector", "corr_2hop"), ("Fine-tuned (PCT), guarded", "guard_ft_pct"),
+                         ("Fine-tuned (PCT), no guard", "ft_pct")):
+        means = [1e3 * numbers(rows, policy, "gain").mean() for rows in runs]
+        worse = sum(int(numbers(rows, policy, "regress").sum()) for rows in runs)
+        largest = max(numbers(rows, policy, "exact_S_plus").max() for rows in runs)
+        assert f"| {name} | {np.mean(means):.1f} ({min(means):.1f} to {max(means):.1f}) | {worse} | {largest:.3f} |" in text, name
+    calls, audits = sum(len(numbers(rows, "rtt_registered", "gain")) for rows in runs), {2: "two", 3: "three"}[len(RUNS)]
+    assert f"| {calls} calls of 512 papers, {audits} training runs |" in text and f"trained and audited {audits} times" in text
+
+
+def test_statements_about_the_whole_method_follow_from_the_records():
+    front, notes = measured_section(), (MATHEMATICS / "README.md").read_text()
+    released = [r for folder in RUNS for name in ("audit_mixture", "audit_components") for r in records(name, folder) if r["policy"] == "rtt_registered"]
+    assert {r["mode"] for r in released} == {"R1"} and not any(r["regress"] == "1" for r in released)
+    assert f"All {len(released):,} calls were released at the first check" in front and f"{len(released):,} of {len(released):,} calls" in notes
+    runs = [records("audit_mixture", folder) for folder in RUNS]
+    mean = {p: np.mean([numbers(rows, p, "gain").mean() for rows in runs]) for p in ("rtt_registered", "corr_2hop", "guard_ft_pct")}
+    assert f"RTT keeps {mean['rtt_registered'] / mean['corr_2hop']:.0%} of the corrector's gain" in front
+    assert f"The guard around a fine-tuned model gains {1e3 * mean['guard_ft_pct']:.1f} and" in front
+    for policy, phrase in (("rtt_registered", "RTT takes {:.1f} times as long"), ("guard_ft_pct", "the guard {:.1f} times")):
+        assert phrase.format(np.median(np.concatenate([numbers(rows, policy, "latency_ratio") for rows in runs]))) in front
+
+    report = json.loads((RUNS[0] / "summary.json").read_text())
+    statements = report["release"]["statements"]
+    assert report["release"]["decision"] == "RELEASED" and len(statements) == 10 and all(s["pass"] for s in statements)
+    bounds = {s["statement"].split(" ")[0]: s["u_delta"] for s in statements if s.get("u_delta") is not None}
+    assert f"at most {bounds['mixture']:.2%} regressing calls" in front and f"and {bounds['component:']:.2%} in each of six populations" in front
+    planted = next(c["result"] for c in report["checker"] if c["test"] == "checker_planted")
+    assert planted["damage_rejected"] + planted["row_rejected"] == planted["damage_planted"] + planted["row_planted"] == 20_000
+
+
+def test_small_calls_are_quoted_correctly():
+    front, notes = measured_section(), (MATHEMATICS / "README.md").read_text()
+    sizes = records("audit_call_size", RUNS[0])
+
+    def rows(size, policy):
+        return [r for r in sizes if r["nq"] == str(size) and r["policy"] == policy]
+
+    unchanged = sum(r["mode"] == "NO_STEP" for r in rows(64, "rtt_registered"))
+    assert f"In calls of 64 papers it leaves {unchanged} of 400 unchanged, and none gets worse" in front
+    assert not any(r["regress"] == "1" for r in sizes if r["policy"] == "rtt_registered")
+    gain = {size: 1e3 * np.mean([float(r["gain"]) for r in rows(size, "rtt_registered")]) for size in (64, 128, 256)}
+    assert f"leaves {unchanged} unchanged and gains {gain[64]:.1f}, with 128 papers {gain[128]:.1f}, with 256 papers {gain[256]:.1f}" in notes
+    assert [sum(r["regress"] == "1" for r in rows(size, "corrector_registered")) for size in (64, 128, 256, 512)] == [7, 1, 0, 0]
+    assert "makes 7 calls of 64 papers and one of 128 worse" in notes
+    corrector = [1e3 * np.mean([float(r["gain"]) for r in rows(size, "corrector_registered")]) for size in (64, 128, 256, 512)]
+    assert f"The corrector gains {min(corrector):.0f} to {max(corrector):.0f} at every size" in notes
+
+    small = [r for r in records("audit_call_size") if r["nq"] == "64"]                    # the first study, computer science
+    rtt, corrector = ([r["regress"] == "1" for r in small if r["policy"] == p] for p in ("rtt_registered", "corrector_registered"))
+    assert sum(rtt) == 1 and len(rtt) == 400 and f"the corrector makes {np.mean(corrector):.0%} of such calls worse, RTT one of 400" in front
+
+
+def test_the_first_study_is_quoted_correctly(mixture):
+    second = ROOT / "results/arxiv_cs2019_seed2"
+    recorded = json.loads((second / "config.json").read_text())["config"]
     assert recorded["seed"] == 2
     for key, value in json.loads((CONFIGS / "replicate_config.json").read_text()).items():
         assert recorded[key] == value, key
-    with gzip.open(folder / "calls/audit_mixture.csv.gz", "rt", newline="") as stream:
-        rows = list(csv.DictReader(stream))
-    rtt, corrector = ([r for r in rows if r["policy"] == p] for p in ("rtt_registered", "corr_2hop"))
-    unchanged = sum(r["mode"] == "NO_STEP" for r in rtt)
-    worse = [sum(r["regress"] == "1" for r in policy) for policy in (rtt, corrector)]
-    gain = [1e3 * np.mean([float(r["gain"]) for r in policy]) for policy in (rtt, corrector)]
-    text = measured_section()
-    assert (f"RTT leaves {unchanged} of {len(rtt)} calls unchanged, gains {gain[0]:.1f} and makes {worse[0]} calls worse. "
-            f"The corrector gains {gain[1]:.1f} and makes {worse[1]} worse.") in text
-
-
-def test_statements_of_the_readme_follow_from_the_records(mixture):
-    text = measured_section()
-    released = [r for r in mixture + records("audit_components") if r["policy"] == "rtt_registered"]
-    assert {r["mode"] for r in released} == {"R1"} and f"all {len(released):,} calls" in text
-    small = [r for r in records("audit_call_size") if r["nq"] == "64"]
-    rtt, corrector = ([r for r in small if r["policy"] == p] for p in ("rtt_registered", "corrector_registered"))
-    changed, worse = sum(r["mode"] == "R1" for r in rtt), sum(r["regress"] == "1" for r in rtt)
-    assert worse == 1 and f"changes {changed} of {len(rtt)} and makes one worse" in text
-    assert f"The corrector makes {np.mean([r['regress'] == '1' for r in corrector]):.0%} of them worse" in text
-    for policy, phrase in (("rtt_registered", "RTT takes {:.1f} times"), ("guard_ft_pct", "the guard {:.1f} times")):
-        ratio = [float(r["latency_ratio"]) for r in records("audit_call_size") if r["policy"] == policy and r["nq"] == "512"]
-        assert phrase.format(np.median(ratio)) in text
-    planted = json.loads((STUDY / "summary.json").read_text())["checker"]
-    planted = next(c["result"] for c in planted if c["test"] == "checker_planted")
-    assert planted["damage_rejected"] + planted["row_rejected"] == planted["damage_planted"] + planted["row_planted"] == 20_000
+    gains = [1e3 * numbers(rows, "rtt_registered", "gain").mean() for rows in (mixture, records("audit_mixture", second))]
+    assert "RTT gained {:.1f} in one run and {:.1f} in the other".format(*gains) in measured_section()
+    notes = (STUDY / "README.md").read_text()
+    rtt, corrector = ([r for r in mixture if r["policy"] == p] for p in ("rtt_registered", "corr_2hop"))
+    assert f"with {sum(r['regress'] == '1' for r in rtt)} regressions in {len(rtt)} calls" in notes
+    assert "with the same budget gains {:.1f} with {} regressions".format(1e3 * numbers(corrector, "corr_2hop", "gain").mean(),
+                                                                         sum(r["regress"] == "1" for r in corrector)) in notes

@@ -43,7 +43,7 @@ One question was added after the main audit of the first run had been read, with
 
 6. How do gain and harm change in smaller calls of 64, 128 and 256 papers?
 
-The runs are under way. Their records and the answers will be in the [results folder](../../results/).
+The answers are in [results/arxiv_math2019](../../results/arxiv_math2019/).
 
 ## Run it
 

@@ -1,0 +1,10 @@
+[15:13:07 +    81.2s] [INCUMBENT] epoch=50 loss=1.9993 acc_train=0.5080 acc_holdout=0.5167
+[15:14:27 +   161.3s] [INCUMBENT] epoch=100 loss=1.4405 acc_train=0.6716 acc_holdout=0.6889
+[15:15:49 +   243.4s] [INCUMBENT] epoch=150 loss=1.1814 acc_train=0.7396 acc_holdout=0.7423
+[15:17:16 +   329.7s] [INCUMBENT] epoch=200 loss=1.0864 acc_train=0.7752 acc_holdout=0.7770
+[15:18:44 +   418.5s] [INCUMBENT] epoch=250 loss=1.0260 acc_train=0.7930 acc_holdout=0.7944
+[15:20:23 +   516.6s] [INCUMBENT] epoch=300 loss=0.9892 acc_train=0.8011 acc_holdout=0.8037
+[15:21:56 +   609.9s] [INCUMBENT] epoch=350 loss=0.9638 acc_train=0.8097 acc_holdout=0.7971
+[15:23:21 +   695.4s] [INCUMBENT] epoch=400 loss=0.9355 acc_train=0.8144 acc_holdout=0.8091
+[15:23:21 +   695.4s] [INCUMBENT] early stop at epoch 400; best epoch 340 holdout acc 0.8117
+[15:23:23 +   696.9s] [TASK] complete in 696.9s

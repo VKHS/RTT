@@ -1,0 +1,11 @@
+[15:24:08 +    39.0s] [PROPOSAL] step 40/400 posterior CE=0.7752 better than the incumbent by +0.05396 (36s)
+[15:24:35 +    66.4s] [PROPOSAL] step 80/400 posterior CE=0.7269 better than the incumbent by +0.10626 (64s)
+[15:25:12 +   103.5s] [PROPOSAL] step 120/400 posterior CE=0.6596 better than the incumbent by +0.16999 (101s)
+[15:25:54 +   145.1s] [PROPOSAL] step 160/400 posterior CE=0.5934 better than the incumbent by +0.24083 (142s)
+[15:26:26 +   177.5s] [PROPOSAL] step 200/400 posterior CE=0.5404 better than the incumbent by +0.29528 (175s)
+[15:26:54 +   205.2s] [PROPOSAL] step 240/400 posterior CE=0.5044 better than the incumbent by +0.33465 (202s)
+[15:27:26 +   237.6s] [PROPOSAL] step 280/400 posterior CE=0.4839 better than the incumbent by +0.35926 (235s)
+[15:27:55 +   266.4s] [PROPOSAL] step 320/400 posterior CE=0.4696 better than the incumbent by +0.37419 (264s)
+[15:28:30 +   301.3s] [PROPOSAL] step 360/400 posterior CE=0.4705 better than the incumbent by +0.38524 (299s)
+[15:29:09 +   340.5s] [PROPOSAL] step 400/400 posterior CE=0.4593 better than the incumbent by +0.38475 (338s)
+[15:29:09 +   340.6s] [TASK] complete in 340.5s

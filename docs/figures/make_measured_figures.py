@@ -264,13 +264,20 @@ def study(folders: tuple[Path, ...] = (), name: str = "measured_arxiv_cs2019.png
     records = [calls(folder, "audit_mixture") for folder in folders]
     if not any(r["policy"].startswith("guard_ft") for r in records[0]):
         records[0] += [r for r in sizes if r["policy"].startswith("guard_") and r["nq"] == "512"]
-    fig = plt.figure(figsize=(WIDTH, 9.3))
-    forest = fig.add_axes((0.255, 0.49, 0.275, 0.445))
-    risk = fig.add_axes((0.685, 0.49, 0.29, 0.445))
+    shown = sum(all(any(r["policy"] == policy for r in rows) for rows in records) for *_, policy in POLICIES)
+    upper = 0.92 + 0.248 * shown                                     # inches for the forest; the lower panels keep their size
+    height = 5.16 + upper
+    fig = plt.figure(figsize=(WIDTH, height))
+
+    def panel(x, inches, width, tall):
+        return fig.add_axes((x, inches / height, width, tall / height))
+
+    forest = panel(0.255, 4.557, 0.275, upper)
+    risk = panel(0.685, 4.557, 0.29, upper)
     y, places, previous = 0.0, {}, None
     for group, colour, label, policy in POLICIES:
-        mine = [1e3 * column(rows, policy, "gain") for rows in records if any(r["policy"] == policy for r in rows)]
-        if not mine:
+        mine = [1e3 * column(rows, policy, "gain") for rows in records]
+        if not all(map(len, mine)):                                  # compare only what every run has
             continue
         if group != previous:
             y -= 0.45 if previous else 0.0
@@ -311,14 +318,15 @@ def study(folders: tuple[Path, ...] = (), name: str = "measured_arxiv_cs2019.png
     risk.minorticks_off()
     panel_title(risk, "b", "What the worst labels could cost", pad=20)
 
-    gains, worse = fig.add_axes((0.065, 0.07, 0.40, 0.245)), fig.add_axes((0.575, 0.07, 0.40, 0.245))
-    names = sorted({int(r["nq"]) for r in sizes})
+    gains, worse = panel(0.065, 0.651, 0.40, 2.279), panel(0.575, 0.651, 0.40, 2.279)
+    names, highest = sorted({int(r["nq"]) for r in sizes}), 0.0
     for order, (colour, label, policy) in enumerate(BY_SIZE):
         mine = [[r for r in sizes if r["policy"] == policy and int(r["nq"]) == size] for size in names]
         value = [1e3 * column(rows, policy, "gain") for rows in mine]
         half = [1.96 * v.std(ddof=1) / np.sqrt(len(v)) for v in value]
         events = [sum(r["regress"] == "1" for r in rows) for rows in mine]
         bounds = [interval(e, len(rows)) for e, rows in zip(events, mine)]
+        highest = max(highest, *(100 * b[1] for b in bounds))
         x = np.arange(len(names)) + 0.05 * (order - 1.5)
         style = dict(color=colour, lw=2.0, marker="o", ms=7, mew=1.5, mfc="white" if colour == INK2 else colour,
                      mec=colour if colour == INK2 else "white", zorder=4)
@@ -334,10 +342,10 @@ def study(folders: tuple[Path, ...] = (), name: str = "measured_arxiv_cs2019.png
         axis.set(xlim=(-0.25, 3.25), xticks=range(len(names)), xticklabels=names, xlabel="papers per call")
     top = max(line.get_ydata().max() for line in gains.get_lines())
     gains.set(ylim=(-0.05 * top, 1.12 * top), ylabel="mean gain, 10$^{-3}$ nats")
-    worse.set(ylim=(-1.6, 34), yticks=(0, 10, 20, 30), ylabel="calls that get worse (%)")
+    worse.set(ylim=(-0.05 * highest, 1.04 * highest), ylabel="calls that get worse (%)")
     panel_title(gains, "c", "Gain by call size", pad=12)
     panel_title(worse, "d", "Calls that get worse, by call size", pad=12)
-    fig.legend(*gains.get_legend_handles_labels(), ncol=4, loc="center", bbox_to_anchor=(0.52, 0.385), fontsize=10.5,
+    fig.legend(*gains.get_legend_handles_labels(), ncol=4, loc="center", bbox_to_anchor=(0.52, 3.58 / height), fontsize=10.5,
                columnspacing=2.2)
     save(fig, name)
 

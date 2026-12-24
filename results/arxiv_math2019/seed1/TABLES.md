@@ -48,6 +48,26 @@ Written by [`scripts/summarise_results.py`](../../../scripts/summarise_results.p
 | Missing edges | 90.9 [88.3, 93.5], 0 worse | 102.3 [99.5, 105.1], 0 worse | 1.4 [1.4, 1.4], 0 worse | 76.1 [73.8, 78.5], 0 worse |
 | Severe stress | 89.8 [87.4, 92.2], 0 worse | 99.7 [97.2, 102.2], 0 worse | 1.3 [1.3, 1.3], 0 worse | 74.3 [72.0, 76.5], 0 worse |
 
+## Calls of other sizes
+
+A second audit with 400 fresh calls of every size: gain and share of calls that get worse. No policy was recalibrated for the smaller calls.
+
+| Policy | 64 rows | 128 rows | 256 rows | 512 rows |
+| --- | ---: | ---: | ---: | ---: |
+| RTT | 1.0 [0.1, 1.9], 0.0% | 8.3 [6.3, 10.2], 0.0% | 56.9 [54.2, 59.6], 0.0% | 92.7 [90.6, 94.8], 0.0% |
+| RTT with budget 0.002 | 0.3 [0.1, 0.5], 0.0% | 2.2 [1.7, 2.7], 0.0% | 9.4 [9.0, 9.8], 0.0% | 14.2 [13.8, 14.6], 0.0% |
+| One-pass corrector, 2 hops | 105.8 [99.6, 112.0], 1.8% | 98.1 [93.7, 102.5], 0.2% | 100.6 [97.5, 103.7], 0.0% | 103.7 [101.4, 106.1], 0.0% |
+| The same with budget 0.02 | 80.1 [75.0, 85.2], 3.2% | 75.0 [71.4, 78.6], 0.2% | 76.4 [73.9, 79.0], 0.0% | 78.7 [76.9, 80.6], 0.0% |
+| The same with budget 0.01 | 64.2 [59.9, 68.6], 5.0% | 61.1 [58.0, 64.2], 0.5% | 62.0 [59.8, 64.2], 0.0% | 63.8 [62.2, 65.3], 0.0% |
+| The same with budget 0.002 | 37.2 [34.4, 40.0], 4.8% | 36.4 [34.3, 38.4], 0.5% | 36.8 [35.3, 38.3], 0.0% | 37.8 [36.8, 38.9], 0.0% |
+| `rtt.guard` around fine-tuned (PCT) | 98.1 [93.1, 103.2], 0.0% | 93.0 [89.1, 96.8], 0.0% | 98.0 [94.7, 101.3], 0.0% | 100.0 [97.2, 102.8], 0.0% |
+| `rtt.guard` around fine-tuned | 101.6 [95.8, 107.4], 1.0% | 97.0 [92.7, 101.4], 0.2% | 100.9 [97.3, 104.5], 0.0% | 103.3 [100.4, 106.2], 0.0% |
+| `rtt.guard` around the ungated update | 91.8 [86.5, 97.2], 1.2% | 85.3 [81.5, 89.1], 0.0% | 87.8 [85.2, 90.4], 0.0% | 90.7 [88.7, 92.7], 0.0% |
+| Fine-tuned, positive-congruent (PCT) | 131.8 [124.3, 139.2], 1.2% | 126.0 [120.3, 131.6], 0.0% | 132.0 [127.4, 136.7], 0.0% | 134.0 [129.9, 138.1], 0.0% |
+| Fine-tuned on the same labels | 129.2 [120.4, 137.9], 4.5% | 123.0 [116.4, 129.5], 1.2% | 127.7 [122.8, 132.6], 0.0% | 132.0 [128.1, 135.9], 0.0% |
+| Ungated update | 91.8 [86.5, 97.2], 1.2% | 85.3 [81.5, 89.1], 0.0% | 87.8 [85.2, 90.4], 0.0% | 90.7 [88.7, 92.7], 0.0% |
+| Calls that RTT leaves unchanged | 391 | 313 | 11 | 0 |
+
 ## Release rule
 
 Upper bounds at 95% for the rates, a lower bound for the mean gain. A rate passes below 2%, the gain above 3.

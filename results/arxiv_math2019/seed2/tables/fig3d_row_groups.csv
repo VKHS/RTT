@@ -1,0 +1,7 @@
+policy,group,contribution_milli,row_share
+corr_2hop,beyond_two_hop,0.0,0.0
+corr_2hop,near_cancellation,-0.021396125208802307,0.33255767822265625
+corr_2hop,remaining,78.02970474934386,0.6674423217773438
+rtt_registered,beyond_two_hop,0.0,0.0
+rtt_registered,near_cancellation,-0.006481807763753703,0.33255767822265625
+rtt_registered,remaining,68.17875907143589,0.6674423217773438
