@@ -28,7 +28,7 @@ Open work, the smallest items first. Anything here is a good reason to open an i
 | Item | Notes |
 |---|---|
 | **Beat the one-pass corrector within one model run** | With the same prediction RTT keeps nearly all of the corrector's gain in [six architectures](../results/arxiv_architectures/), and cannot exceed it while only the last depth is open. A step at an earlier depth has to know something that the final embedding does not show |
-| **Trust in small calls** | In calls of 64 papers RTT leaves 98% unchanged, also where the update is good ([arXiv-Math-2019](../results/arxiv_math2019/)). The uncertainty is fitted and calibrated for calls of 512 papers; doing both for every call size is the first thing to try |
+| **A radius that costs less** | The calibrated radius covers the errors of the slope in nine of ten calibration calls. On [arXiv-Math-2019](../results/arxiv_math2019/) this caution costs RTT 7 to 25 of its gain in calls of 512 papers and nearly all of it in calls of 64. With a quarter of the radius RTT is ahead of the corrector in two of three runs, and some small calls get worse. Members of the library with a half and a quarter of the radius could be selected like the budgets, by the rate of calls that get worse on calibration papers |
 | **The guard in one model run** | Around a fine-tuned copy the guard gains 29.6 with two runs. A corrector that is trained to imitate its output needs one |
 | Exact prices at every depth of a linear tail (APPNP, SGC) | The tangent basis is exact there, so the terminal price applies at all depths |
 | Implicit differentiation through the admission solver | Replaces the fixed solver output in `GateReplay` |

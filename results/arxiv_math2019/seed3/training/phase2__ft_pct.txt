@@ -1,0 +1,11 @@
+[18:36:55 +   297.1s] [FT ft_pct] step 40/400 loss=0.8179
+[18:42:26 +   628.3s] [FT ft_pct] step 80/400 loss=0.7716
+[18:48:29 +   991.2s] [FT ft_pct] step 120/400 loss=0.7316
+[18:54:25 +  1347.8s] [FT ft_pct] step 160/400 loss=0.7183
+[18:59:53 +  1675.3s] [FT ft_pct] step 200/400 loss=0.7043
+[19:05:04 +  1986.0s] [FT ft_pct] step 240/400 loss=0.6983
+[19:10:37 +  2319.8s] [FT ft_pct] step 280/400 loss=0.6912
+[19:16:28 +  2670.3s] [FT ft_pct] step 320/400 loss=0.6842
+[19:22:15 +  3017.8s] [FT ft_pct] step 360/400 loss=0.6864
+[19:27:56 +  3358.0s] [FT ft_pct] step 400/400 loss=0.6603
+[19:27:56 +  3358.1s] [TASK] complete in 3358.1s

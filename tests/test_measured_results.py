@@ -283,8 +283,11 @@ def test_front_page_table_of_the_whole_method():
 def test_statements_about_the_whole_method_follow_from_the_records():
     front, notes = measured_section(), (MATHEMATICS / "README.md").read_text()
     released = [r for folder in RUNS for name in ("audit_mixture", "audit_components") for r in records(name, folder) if r["policy"] == "rtt_registered"]
-    assert {r["mode"] for r in released} == {"R1"} and not any(r["regress"] == "1" for r in released)
-    assert f"All {len(released):,} calls were released at the first check" in front and f"{len(released):,} of {len(released):,} calls" in notes
+    changed = [r for r in released if r["mode"] == "R1"]
+    assert {r["mode"] for r in released} == {"R1", "NO_STEP"} and not any(r["regress"] == "1" for r in released)
+    assert all(float(r["exact_S_plus"]) <= float(r["cert_damage"]) for r in changed)
+    assert f"RTT changed {len(changed):,} of {len(released):,} calls, and the checker released all of them at the first check" in front
+    assert f"{len(released):,} of {len(released):,} calls. RTT leaves {len(released) - len(changed)} of them unchanged, all in the third run" in notes
     runs = [records("audit_mixture", folder) for folder in RUNS]
     mean = {p: np.mean([numbers(rows, p, "gain").mean() for rows in runs]) for p in ("rtt_registered", "corr_2hop", "guard_ft_pct")}
     assert f"RTT keeps {mean['rtt_registered'] / mean['corr_2hop']:.0%} of the corrector's gain" in front
@@ -320,7 +323,11 @@ def test_small_calls_are_quoted_correctly():
 
     small = [r for r in records("audit_call_size") if r["nq"] == "64"]                    # the first study, computer science
     rtt, corrector = ([r["regress"] == "1" for r in small if r["policy"] == p] for p in ("rtt_registered", "corrector_registered"))
-    assert sum(rtt) == 1 and len(rtt) == 400 and f"the corrector makes {np.mean(corrector):.0%} of such calls worse, RTT one of 400" in front
+    third = [r for r in records("audit_radius", RUNS[2]) if r["nq"] == "64"]
+    protected, exposed = ([r["regress"] == "1" for r in third if r["policy"] == p] for p in ("rtt_radius_1", "corrector_registered"))
+    assert sum(rtt) == 1 and len(rtt) == 400 and sum(protected) == 0 and len(exposed) == 200
+    assert f"in the third run the corrector makes {sum(exposed)} of 200 such calls worse, on computer-science papers {np.mean(corrector):.0%}" in front
+    assert "With RTT it is none and one of 400" in front
 
 
 def listed(values) -> str:
@@ -340,8 +347,9 @@ def test_the_bolder_gate_is_quoted_correctly():
 
     policies = ("rtt_radius_1", "rtt_radius_0.5", "rtt_radius_0.25", "corrector_registered")
     assert all(len(calls(rows, policy, size)) == 200 for rows in runs for policy in policies for size in (512, 64))
-    assert f"With a quarter of its calibrated radius RTT gains {listed(gains('rtt_radius_0.25', 512))} on other calls of 512 papers, " \
-           f"where the corrector gains {listed(gains('corrector_registered', 512))}" in front
+    bold, corrector = gains("rtt_radius_0.25", 512), gains("corrector_registered", 512)
+    assert f"RTT gains {listed(bold)} on other calls of 512 papers, and the corrector {listed(corrector)}. RTT is then ahead in two of the three runs" in front
+    assert sum(a > b for a, b in zip(bold, corrector)) == 2
     assert f"RTT gains {listed(gains('rtt_radius_0.25', 512))} on 200 fresh calls" in notes and f"With 64 papers it gains {listed(gains('rtt_radius_0.25', 64))} instead" in notes
     for rows, name in zip(runs, ("first", "second", "third")):
         bold, corrector = calls(rows, "rtt_radius_0.25", 512), calls(rows, "corrector_registered", 512)
@@ -349,8 +357,10 @@ def test_the_bolder_gate_is_quoted_correctly():
         assert f"{abs(difference):.1f} [" in notes and f"{'ahead' if difference > 0 else 'behind'} in the {name} run" in notes
     worse = {p: sum(r["regress"] == "1" for rows in runs for r in calls(rows, p, 64).values()) for p in policies}
     assert f"and {worse['rtt_radius_0.25']} of {200 * len(runs)} calls get worse, against {worse['corrector_registered']} with the corrector" in notes
-    for rows in runs:                                                 # the deterministic promises do not depend on the radius
-        assert all(float(r["exact_S_plus"]) <= 0.05 and float(r["max_row_dinf"]) <= 1 for r in rows)
+    released = [r for rows in runs for r in rows if r["policy"].startswith("rtt_")]              # floors and budget do not depend on the radius
+    assert len(released) == 3 * 400 * len(runs) and {r["mode"] for r in released} == {"R1", "NO_STEP"}
+    assert all(float(r["exact_S_plus"]) <= 0.05 and float(r["max_row_dinf"]) <= 1 for r in released)
+    assert all(float(r["exact_S_plus"]) <= float(r["cert_damage"]) for r in released if r["mode"] == "R1")
 
 
 def test_the_first_study_is_quoted_correctly(mixture):

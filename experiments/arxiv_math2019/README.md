@@ -45,7 +45,7 @@ Two questions were added later. The first one after the main audit of the first 
 
 The second one after two runs had been read, in which RTT left a quarter of its budget unused and gained about a tenth less than the corrector:
 
-7. Is this the price of the calibrated radius? RTT runs with the calibrated radius, with half and with a quarter of it, beside the corrector, on 200 fresh calls of 512 and of 64 papers in each run (`audit_call_size.py --radius 1 0.5 0.25`). The budgets and the checker stay the same. On development papers of arXiv-CS-2019, in 100 calls of each size, RTT gained 53.9, 54.0 and 53.9 with 512 papers and 24.0, 52.3 and 54.4 with 64; the corrector gained 52.3 and 53.0. With 64 papers 0, 3 and 3 calls got worse, and 3 with the corrector.
+7. Is this the price of the calibrated radius? RTT runs with the calibrated radius, with half and with a quarter of it, beside the corrector, on 200 fresh calls of 512 and of 64 papers in each run (`audit_call_size.py --radius 1 0.5 0.25`, [committed](https://github.com/VKHS/RTT/commit/f36376d8d86d836cf866c2125d0b5a00ffb5ec01) before these calls). The budgets and the checker stay the same. On development papers of arXiv-CS-2019, in 100 calls of each size, RTT gained 53.9, 54.0 and 53.9 with 512 papers and 24.0, 52.3 and 54.4 with 64; the corrector gained 52.3 and 53.0. With 64 papers 0, 3 and 3 calls got worse, and 3 with the corrector.
 
 The answers are in [results/arxiv_math2019](../../results/arxiv_math2019/).
 

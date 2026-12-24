@@ -43,7 +43,7 @@ The measured studies open only the last depth (the [notes](../experiments/arxiv_
 
 | Paper | Code | Status here |
 |---|---|---|
-| Table 2, Table 12: primary comparison and the complete frontier | `experiments/arxiv_math2019/run_native.sh`, `experiments/arxiv_cs2019/run_native.sh`, `experiments/ogbn_arxiv/run_core.sh` | **Measured** on arXiv-CS-2019 for 26 policies and on arXiv-Math-2019 in several training runs. The order differs from the paper: the one-pass corrector gains more than RTT on both |
+| Table 2, Table 12: primary comparison and the complete frontier | `experiments/arxiv_math2019/run_native.sh`, `experiments/arxiv_cs2019/run_native.sh`, `experiments/ogbn_arxiv/run_core.sh` | **Measured** on arXiv-CS-2019 for 26 policies and on arXiv-Math-2019 in three training runs. The order differs from the paper: the one-pass corrector gains more than RTT on both. With a [quarter of its calibrated radius](../results/arxiv_math2019/) RTT is ahead in two of three runs |
 | Table 9: release ledger and the ten statements | `reduce_suite` in [`core/reporting.py`](../src/rtt/core/reporting.py) | **Measured**: all ten hold on arXiv-Math-2019 and eight on arXiv-CS-2019; the paper's bounds are **Recomputed** from its counts |
 | Table 10: betting bounds and robustness curve | `betting_ucb`, `kl_robust_curve` | **Measured** for the mixture |
 | Table 11a: shares of the frontier by population | `reporting.py` | **Measured** |

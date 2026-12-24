@@ -1,0 +1,31 @@
+[18:20:44 +   187.3s] [HEADS heads] step 40/400 field=0.8882 post=0.8120 cov=-1.074 theta=-0.8417 (120s)
+[18:23:23 +   345.7s] [HEADS heads] step 80/400 field=0.5610 post=0.7762 cov=-1.451 theta=-0.8517 (279s)
+[18:26:21 +   523.7s] [HEADS heads] step 120/400 field=0.4109 post=0.7514 cov=-1.988 theta=-0.8574 (457s)
+[18:29:54 +   737.4s] [HEADS heads] step 160/400 field=0.3261 post=0.7311 cov=-2.327 theta=-0.8623 (670s)
+[18:33:09 +   932.0s] [HEADS heads] step 200/400 field=0.2752 post=0.7161 cov=-2.583 theta=-0.8643 (865s)
+[18:37:06 +  1169.2s] [HEADS heads] step 240/400 field=0.1089 post=0.6767 cov=-3.153 theta=-0.8706 (1102s)
+[18:41:32 +  1435.4s] [HEADS heads] step 280/400 field=0.0738 post=0.6470 cov=-3.600 theta=-0.8727 (1368s)
+[18:46:29 +  1731.8s] [HEADS heads] step 320/400 field=0.0609 post=0.6244 cov=-3.816 theta=-0.8742 (1665s)
+[18:51:35 +  2038.0s] [HEADS heads] step 360/400 field=0.0563 post=0.6112 cov=-3.937 theta=-0.8750 (1971s)
+[18:56:23 +  2325.7s] [HEADS heads] step 400/400 field=0.0516 post=0.5975 cov=-4.061 theta=-0.8739 (2258s)
+[18:58:58 +  2481.4s] [TR tr_matched] step 40/400 loss=0.23622
+[19:01:32 +  2635.1s] [TR tr_matched] step 80/400 loss=0.16306
+[19:03:49 +  2771.6s] [TR tr_matched] step 120/400 loss=0.13631
+[19:06:24 +  2927.5s] [TR tr_matched] step 160/400 loss=0.12356
+[19:08:59 +  3082.1s] [TR tr_matched] step 200/400 loss=0.11604
+[19:11:22 +  3224.6s] [TR tr_matched] step 240/400 loss=0.08522
+[19:14:07 +  3389.6s] [TR tr_matched] step 280/400 loss=0.08405
+[19:17:08 +  3570.9s] [TR tr_matched] step 320/400 loss=0.08466
+[19:20:07 +  3749.9s] [TR tr_matched] step 360/400 loss=0.08453
+[19:22:21 +  3884.2s] [TR tr_matched] step 400/400 loss=0.08399
+[19:24:45 +  4027.9s] [TR tr_e2e] step 40/400 loss=0.48933
+[19:27:38 +  4201.4s] [TR tr_e2e] step 80/400 loss=0.24063
+[19:29:22 +  4305.0s] [TR tr_e2e] step 120/400 loss=0.15760
+[19:30:47 +  4389.7s] [TR tr_e2e] step 160/400 loss=0.11606
+[19:32:18 +  4481.1s] [TR tr_e2e] step 200/400 loss=0.09097
+[19:33:59 +  4582.3s] [TR tr_e2e] step 240/400 loss=-0.00871
+[19:35:34 +  4676.7s] [TR tr_e2e] step 280/400 loss=-0.00907
+[19:36:52 +  4754.9s] [TR tr_e2e] step 320/400 loss=-0.00937
+[19:38:16 +  4839.2s] [TR tr_e2e] step 360/400 loss=-0.00958
+[19:39:40 +  4923.2s] [TR tr_e2e] step 400/400 loss=-0.00962
+[19:39:40 +  4923.3s] [TASK] complete in 4923.2s

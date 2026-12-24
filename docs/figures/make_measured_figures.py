@@ -381,16 +381,20 @@ def study(folders: tuple[Path, ...] = (), name: str = "measured_arxiv_cs2019.png
 
     gains, worse = panel(0.065, 0.651, 0.40, 2.279), panel(0.575, 0.651, 0.40, 2.279)
     names, highest = sorted({int(r["nq"]) for r in sizes}), 0.0
-    for order, (colour, label, policy) in enumerate(BY_SIZE):
-        mine = [[r for r in sizes if r["policy"] == policy and int(r["nq"]) == size] for size in names]
+    bolder = calls(folders[0], "audit_radius") if (folders[0] / "calls/audit_radius.csv.gz").exists() else []
+    series = [*BY_SIZE[:1], *([(BLUE, "RTT, a quarter of its radius", "rtt_radius_0.25")] if bolder else []), *BY_SIZE[1:]]
+    for order, (colour, label, policy) in enumerate(series):
+        source = bolder if policy.startswith("rtt_radius") else sizes
+        places = [i for i, size in enumerate(names) if any(int(r["nq"]) == size and r["policy"] == policy for r in source)]
+        mine = [[r for r in source if r["policy"] == policy and int(r["nq"]) == names[i]] for i in places]
         value = [1e3 * column(rows, policy, "gain") for rows in mine]
         half = [1.96 * v.std(ddof=1) / np.sqrt(len(v)) for v in value]
         events = [sum(r["regress"] == "1" for r in rows) for rows in mine]
         bounds = [interval(e, len(rows)) for e, rows in zip(events, mine)]
         highest = max(highest, *(100 * b[1] for b in bounds))
-        x = np.arange(len(names)) + 0.05 * (order - 1.5)
+        x = np.array(places) + 0.05 * (order - (len(series) - 1) / 2)
         style = dict(color=colour, lw=2.0, marker="o", ms=7, mew=1.5, mfc="white" if colour == INK2 else colour,
-                     mec=colour if colour == INK2 else "white", zorder=4)
+                     mec=colour if colour == INK2 else "white", zorder=4) | ({"marker": "D", "ls": (0, (3, 2))} if source is bolder else {})
         for axis, centre, low, high in (
                 (gains, [v.mean() for v in value], [v.mean() - h for v, h in zip(value, half)],
                  [v.mean() + h for v, h in zip(value, half)]),
@@ -406,7 +410,7 @@ def study(folders: tuple[Path, ...] = (), name: str = "measured_arxiv_cs2019.png
     worse.set(ylim=(-0.05 * highest, 1.04 * highest), ylabel="calls that get worse (%)")
     panel_title(gains, "c", "Gain by call size", pad=12)
     panel_title(worse, "d", "Calls that get worse, by call size", pad=12)
-    fig.legend(*gains.get_legend_handles_labels(), ncol=4, loc="center", bbox_to_anchor=(0.52, 3.58 / height), fontsize=10.5,
+    fig.legend(*gains.get_legend_handles_labels(), ncol=len(series), loc="center", bbox_to_anchor=(0.52, 3.58 / height), fontsize=10.5,
                columnspacing=2.2)
     save(fig, name)
 

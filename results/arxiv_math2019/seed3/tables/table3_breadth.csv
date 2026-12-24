@@ -1,0 +1,10 @@
+proposal,status
+v2,NOT_RUN
+lora16,NOT_RUN
+gprgnn,NOT_RUN
+Co-GNN (adapter),NOT_IMPLEMENTED
+AMP (adapter),NOT_IMPLEMENTED
+GTrans (test-time adaptation),NOT_IMPLEMENTED
+Matcha (test-time adaptation),NOT_IMPLEMENTED
+TSA,NOT_IMPLEMENTED
+STEM,NOT_IMPLEMENTED

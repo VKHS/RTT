@@ -1,0 +1,11 @@
+[18:19:01 +    84.3s] [TRAIN corr_2hop] step 40/400 loss(last100)=0.7970 (77s)
+[18:20:19 +   161.7s] [TRAIN corr_2hop] step 80/400 loss(last100)=0.7538 (155s)
+[18:21:38 +   240.6s] [TRAIN corr_2hop] step 120/400 loss(last100)=0.7048 (234s)
+[18:22:53 +   316.3s] [TRAIN corr_2hop] step 160/400 loss(last100)=0.6520 (309s)
+[18:24:00 +   383.0s] [TRAIN corr_2hop] step 200/400 loss(last100)=0.6158 (376s)
+[18:25:27 +   469.8s] [TRAIN corr_2hop] step 240/400 loss(last100)=0.5818 (463s)
+[18:27:14 +   577.3s] [TRAIN corr_2hop] step 280/400 loss(last100)=0.5476 (570s)
+[18:28:53 +   675.7s] [TRAIN corr_2hop] step 320/400 loss(last100)=0.5292 (669s)
+[18:30:16 +   759.3s] [TRAIN corr_2hop] step 360/400 loss(last100)=0.5242 (752s)
+[18:31:46 +   848.8s] [TRAIN corr_2hop] step 400/400 loss(last100)=0.5257 (842s)
+[18:31:46 +   848.9s] [TASK] complete in 848.8s

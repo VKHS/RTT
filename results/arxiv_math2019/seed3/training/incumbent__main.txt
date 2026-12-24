@@ -1,0 +1,9 @@
+[18:01:18 +    82.5s] [INCUMBENT] epoch=50 loss=2.1106 acc_train=0.4456 acc_holdout=0.4152
+[18:02:41 +   165.1s] [INCUMBENT] epoch=100 loss=1.4961 acc_train=0.6287 acc_holdout=0.5981
+[18:03:59 +   243.3s] [INCUMBENT] epoch=150 loss=1.2235 acc_train=0.7316 acc_holdout=0.6983
+[18:05:19 +   322.8s] [INCUMBENT] epoch=200 loss=1.1186 acc_train=0.7580 acc_holdout=0.7170
+[18:06:47 +   411.1s] [INCUMBENT] epoch=250 loss=1.0434 acc_train=0.7864 acc_holdout=0.7463
+[18:08:18 +   502.0s] [INCUMBENT] epoch=300 loss=0.9978 acc_train=0.8008 acc_holdout=0.7557
+[18:09:44 +   588.1s] [INCUMBENT] epoch=350 loss=0.9703 acc_train=0.8075 acc_holdout=0.7623
+[18:11:12 +   675.7s] [INCUMBENT] epoch=400 loss=0.9509 acc_train=0.8113 acc_holdout=0.7797
+[18:11:13 +   677.3s] [TASK] complete in 677.3s

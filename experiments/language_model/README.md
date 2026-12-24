@@ -29,7 +29,7 @@ Every updated model is measured on all five held-out texts, 10,240 tokens of eac
 
 The recipe comes from a trial with one training run, measured on pieces of the training parts. There, with 0.1 nats per token, the guard kept 61% of the gain in log-loss on titles, 62% on film reviews and 58% on speeches; the average of the two models with the same floor kept 52%, 52% and 38%. The perplexity on Wikipedia was 153 today, 643, 500 and 259 after the three updates, and 160, 159 and 153 behind the guard.
 
-The code, [`study.json`](study.json) and these questions were committed before any model of this study was trained:
+The code, [`study.json`](study.json) and these questions were [committed](https://github.com/VKHS/RTT/commit/8f276c599a9847a922480c762849b9601bbd70a6) before any model of this study was trained:
 
 1. Does every token keep its floor, on every text and for every update?
 2. Which share of the gain in log-loss on the new kind of text does the guard keep?

@@ -96,6 +96,23 @@ Each column is a data set and each line an update. The shaded budget is the one 
 python experiments/guard_updates/run.py --datasets digits    # the first column, under a minute
 ```
 
+### A language model that learns something new
+
+The next token is a class like any other. Here a [small language model](results/language_model/), trained on Wikipedia and books, learns one new kind of text: titles of papers, film reviews or speeches. Fine-tuning makes it much better there and worse on everything else. The guard puts a floor under every token. With a budget of 0.1 nats, **the perplexity of any text can rise by at most 10.5%, whatever the text is:**
+
+![(a) perplexity of five kinds of text after four updates, relative to today's model: the updates learn their own kind of text and get worse on the others, by up to a factor of 3.8; behind the guard they keep most of the gain and stay at the level of today's model elsewhere; (b) share of the gain that is kept, rising with the limit from 37% to 88% for the guard and from 24% to 80% for an average of the two models](docs/figures/measured_language.png)
+
+- **It learns.** On titles the perplexity falls from 851 to 234 behind the guard, and to 102 without it. Over the three updates the guard keeps 61% of the gain in log-loss. An average of the two models with the same floor keeps 47%.
+- **It hardly forgets.** The perplexity of the other texts rises by 4.4% at most behind the guard, and by 14% to 284% without it.
+- **A broken copy does little harm.** With all weights rounded to 3 bits the perplexity rises by 111% to 133%. Behind the guard it rises by 4.5% at most.
+
+```python
+# Hugging Face transformers: the new model writes, and every token keeps at least 90% of today's probability
+new.generate(**inputs, logits_processor=[guard.NextToken(today, budget=0.1)])
+```
+
+Both models run for every token. The model of this study has only 2.5 million weights, so that all of it runs on a laptop. The guarantee does not depend on the size.
+
 ### An update that breaks while it runs
 
 Test-time adaptation keeps changing a model that is already serving. Here it helps for about a hundred calls, drifts, and collapses when the stream narrows to two classes per call. Unguarded, 58% of the calls get worse by more than 0.02 nats and single calls lose up to 0.9. Guarded, the mean loss improves in both halves of the stream and no call loses more than the 0.05 it was allowed. The monitor raises its alarm on the unguarded model at call 138, long before the collapse.
@@ -171,21 +188,22 @@ python experiments/arxiv_architectures/run.py --download --models gcn --seeds 1 
 
 ### The whole method, from training to release decision
 
-The paper's own engine on [19,760 mathematics papers](results/arxiv_math2019/) that played no part in its design: a 32-step network trained on papers up to 2015, an update that learns from 2016, calibration and selection on 2017, and one audit on 2018. The calls have shifted degrees, stale caches, noisy features or missing citations. All of it was trained and audited two times.
+The paper's own engine on [19,760 mathematics papers](results/arxiv_math2019/) that played no part in its design: a 32-step network trained on papers up to 2015, an update that learns from 2016, calibration and selection on 2017, and one audit on 2018. The calls have shifted degrees, stale caches, noisy features or missing citations. All of it was trained and audited three times.
 
-![(a) mean gain of six policies in every training run: RTT 68 to 90, one-pass corrector 78 to 100, guarded fine-tuning 92 to 97, unguarded fine-tuning 121 to 130; (b) the loss increase that the worst labels could cause: at most 50 for every guaranteed policy, about 1,300 for the fine-tuned model without a guard; (c) gain by call size: RTT falls to zero in calls of 64 papers, the others keep theirs; (d) share of calls that get worse: none for RTT, 1.8% for the corrector at 64 papers](docs/figures/measured_arxiv_math2019.png)
+![(a) mean gain of six policies in every training run: RTT 25 to 90, one-pass corrector 45 to 100, guarded fine-tuning 64 to 97, unguarded fine-tuning 85 to 130; (b) the loss increase that the worst labels could cause: at most 50 for every guaranteed policy, about 1,300 for the fine-tuned model without a guard; (c) gain by call size: RTT falls to zero in calls of 64 papers, but keeps its gain with a quarter of its radius, like the others; (d) share of calls that get worse: none for RTT; at 64 papers 2.0% with a quarter of the radius and 1.8% for the corrector](docs/figures/measured_arxiv_math2019.png)
 
-| 512 calls of 512 papers, two training runs | Gain, 10⁻³ nats (lowest to highest run) | Calls that get worse | Largest loss under the worst labels, nats |
+| 768 calls of 512 papers, three training runs | Gain, 10⁻³ nats (lowest to highest run) | Calls that get worse | Largest loss under the worst labels, nats |
 |---|---:|---:|---:|
-| RTT | 78.9 (68.2 to 89.6) | 0 | 0.046 |
-| One-pass corrector | 89.2 (78.0 to 100.4) | 0 | 0.050 |
-| Fine-tuned (PCT), guarded | 94.4 (91.7 to 97.1) | 0 | 0.050 |
-| Fine-tuned (PCT), no guard | 125.5 (120.9 to 130.2) | 0 | 1.486 |
+| RTT | 61.0 (25.1 to 89.6) | 0 | 0.046 |
+| One-pass corrector | 74.4 (44.6 to 100.4) | 0 | 0.050 |
+| Fine-tuned (PCT), guarded | 84.4 (64.2 to 97.1) | 0 | 0.050 |
+| Fine-tuned (PCT), no guard | 112.1 (85.2 to 130.2) | 0 | 1.486 |
 
 - **No call gets worse, and the release rule of the paper holds.** The first run passes all ten statements, among them at most 1.16% regressing calls at 95% confidence (0 of 256), and 1.85% in each of six populations of 160 calls.
-- **Every certificate held.** All 1,520 calls were released at the first check. A second run of the frozen network, made only for this comparison, found every one of them inside its certificate. The checker also rejected all 20,000 planted violations.
-- **RTT keeps 88% of the corrector's gain.** The guard around a fine-tuned model gains 94.4 and needs two model runs. PCT is positive-congruent training, which keeps the answers that today's model gets right.
-- **RTT holds back in small calls.** In calls of 64 papers it leaves 391 of 400 unchanged, and none gets worse. Where the update is good, as here, this gives away gain. Where it is not, it protects: on computer-science papers the corrector makes 28% of such calls worse, RTT one of 400.
+- **Every certificate held.** RTT changed 1,775 of 1,824 calls, and the checker released all of them at the first check. A second run of the frozen network, made only for this comparison, found every one inside its certificate. The checker also rejected all 20,000 planted violations.
+- **RTT keeps 82% of the corrector's gain, and its caution is what costs the rest.** With a quarter of its calibrated radius, and the same budgets and checker, RTT gains 98.4, 83.0 and 49.1 on other calls of 512 papers, and the corrector 101.9, 78.3 and 46.3. RTT is then ahead in two of the three runs ([question 7](results/arxiv_math2019/README.md)).
+- **In small calls the same caution stops nearly everything.** In calls of 64 papers RTT leaves 391 of 400 unchanged, and none gets worse. Where the update is good this gives away gain. Where it is weaker, it protects: in the third run the corrector makes 27 of 200 such calls worse, on computer-science papers 28%. With RTT it is none and one of 400.
+- **With two model runs, the guard around a fine-tuned model gains 84.4.** PCT is positive-congruent training, which keeps the answers that today's model gets right.
 - **The update has to learn from data that the frozen network has not seen.** In the [first study](results/arxiv_cs2019/), on computer-science papers, it learned from the network's own training papers. RTT gained 17.9 in one run and 0.8 in the other.
 - **Time.** On one CPU core RTT takes 2.9 times as long as the frozen network in this engine, and the guard 2.0 times. The 1.42 times of the paper is for a GPU and has not been measured with this repository.
 
@@ -309,7 +327,7 @@ python experiments/ogbg_molpcba/run.py run --profile smoke --run-dir outputs/smo
 ## Build on it
 
 - **Bring your own update.** Any module that suggests two displacements per node works, and the certificate holds for it from the first try. [The guide](docs/EXTENDING.md) has a tested template of 15 lines.
-- **Take on the open problem.** With the same prediction and budgets, a one-pass corrector gains 61.6 on the six networks above and RTT 58.8 ([tables](results/arxiv_architectures/TABLES.md)). A step at an earlier depth that knows more than the last hidden state could turn this around. One run takes less than ten minutes and prints both numbers.
+- **Take on the open problem.** With the same prediction and budgets, a one-pass corrector gains 61.6 on the six networks above and RTT 58.8 ([tables](results/arxiv_architectures/TABLES.md)). A step at an earlier depth that knows more than the last hidden state could turn this around, or a bolder gate: in the paper's own engine [a quarter of the calibrated radius](results/arxiv_math2019/README.md) puts RTT ahead in two of three runs. One run on the six networks takes less than ten minutes and prints both numbers.
 - **Pick something from the [roadmap](docs/ROADMAP.md).** It starts with small, self-contained items: a JAX guard, a scikit-learn wrapper, multi-label floors.
 - **Report a run,** whether RTT wins or loses: open a *Result on a new dataset, model or proposal* issue.
 
