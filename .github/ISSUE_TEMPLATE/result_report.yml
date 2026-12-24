@@ -1,0 +1,20 @@
+name: Result on a new dataset, model or proposal
+description: Share a run, whether RTT won or lost
+labels: [results]
+body:
+  - type: textarea
+    attributes:
+      label: Setting
+      description: Dataset and split, frozen model, proposal, budgets, number of calls and scored rows per call.
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Numbers
+      description: Mean gain, regression count, fallbacks, and the same for the corrector or another baseline.
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: How to rerun it
+      description: Commit, configuration file and commands.

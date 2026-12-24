@@ -1,0 +1,17 @@
+name: Bug report
+description: Something fails or returns a wrong result
+labels: [bug]
+body:
+  - type: textarea
+    attributes:
+      label: What happened
+      description: The command or code you ran, what you expected, and the full error.
+      render: shell
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Environment
+      description: Python and PyTorch versions, operating system, CPU or GPU.
+    validations:
+      required: true
