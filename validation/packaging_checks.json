@@ -1,27 +1,25 @@
 {
-  "source_distribution": "reference_tail_trust-1.0.0.tar.gz",
-  "wheel": "reference_tail_trust-1.0.0-py3-none-any.whl",
+  "source_distribution": "reference_tail_trust-1.1.0.tar.gz",
+  "wheel": "reference_tail_trust-1.1.0-py3-none-any.whl",
   "backend": "setuptools.build_meta",
-  "status": "PASS",
-  "dataset_interfaces": 10,
-  "full_configurations": 17,
-  "profile_resolutions": 51,
-  "python_syntax": 94,
-  "shell_syntax": 15,
+  "dataset_interfaces": 11,
+  "full_configurations": 18,
+  "profile_resolutions": 54,
+  "python_syntax": 116,
+  "shell_syntax": 17,
   "benchmark_downloads": 0,
   "slurm_submissions": 0,
   "archives": [
     {
-      "file": "reference_tail_trust-1.0.0-py3-none-any.whl",
-      "members": 67
+      "file": "reference_tail_trust-1.1.0-py3-none-any.whl",
+      "members": 69
     },
     {
-      "file": "reference_tail_trust-1.0.0.tar.gz",
-      "members": 168
+      "file": "reference_tail_trust-1.1.0.tar.gz",
+      "members": 265
     }
   ],
-  "isolated_install_previously_verified": true,
-  "actual_console_script_previously_verified": true,
-  "source_provenance_bundled": true,
-  "scope": "Isolated PEP517 backend build, archive content checks, isolated wheel installation and actual installed console-script execution. The delivered repository also contains the final validation report written after this build."
+  "status": "PASS",
+  "wheel_installed_and_imported_outside_the_checkout": true,
+  "console_script_run_from_the_wheel": true
 }
