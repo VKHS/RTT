@@ -1,9 +1,9 @@
 ........................................................................ [ 19%]
 ........................................................................ [ 38%]
-........................................................................ [ 58%]
+........................................................................ [ 57%]
 ........................................................................ [ 77%]
-........................................................................ [ 97%]
-..........                                                               [100%]
+........................................................................ [ 96%]
+..............                                                           [100%]
 =============================== warnings summary ===============================
 tests/test_cone_calibration.py::test_covered_calls_never_lose_whatever_the_covariance_says
   /tmp/RTT/src/rtt/core/environment.py:147: UserWarning: Sparse invariant checks are implicitly disabled. Memory errors (e.g. SEGFAULT) will occur when operating on a sparse tensor which violates the invariants, but checks incur performance overhead. To silence this warning, explicitly opt in or out. See `torch.sparse.check_sparse_tensor_invariants.__doc__` for guidance.  (Triggered internally at /__w/pytorch/pytorch/aten/src/ATen/Context.cpp:953.)
@@ -32,4 +32,4 @@ tests/test_gate_training.py::test_adapter_starts_at_the_incumbent_and_does_not_s
     assert float(candidates[0].abs().max()) == 0.0 < float(candidates[1].abs().max())
 
 -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
-370 passed, 7 warnings in 134.71s (0:02:14)
+374 passed, 7 warnings in 121.39s (0:02:01)
