@@ -2210,13 +2210,14 @@ def fig13_repo_map():
     d.text(2.2, 100.6, "Guard for any two classifiers", size=11.2, color=INK, ha="left", weight="semibold")
     code(2.2, 98.6, "src/rtt/guard.py", size=8.6, color=INK2)
     d.text(2.2, 92.9, "needs both predictions, nothing\nabout the models", size=9.2, color=INK2, ha="left", linespacing=1.35)
-    for k, (name, tag) in enumerate([("serve(p_today, p_new)", "a floor for every class and\na budget for every call"),
-                                     ("audit(losses)", "bounds the regression rate\nwhen labels arrive"),
-                                     ("Monitor", "raises an alarm while the\nservice runs"),
-                                     ("examples/", "four scripts and a notebook")]):
-        d.box(31.5 + 24.4 * k, 89.8, 23.2, 11.8, "white", None, None, lw=0.8, radius=0.8)
-        code(32.5 + 24.4 * k, 100.4, name, size=8.8)
-        d.text(32.5 + 24.4 * k, 97.6, tag, size=9.0, color=INK2, ha="left", va="top", linespacing=1.35)
+    for k, (name, tag) in enumerate([("serve(p_today, p_new)", "a floor for every\nclass and a budget\nfor every call"),
+                                     ("NextToken(today)", "a floor for every\ntoken a language\nmodel writes"),
+                                     ("audit(losses)", "bounds the\nregression rate when\nlabels arrive"),
+                                     ("Monitor", "raises an alarm\nwhile the service\nruns"),
+                                     ("examples/", "five scripts and\na notebook")]):
+        d.box(31.5 + 19.5 * k, 89.8, 18.6, 11.8, "white", None, None, lw=0.8, radius=0.8)
+        code(32.4 + 19.5 * k, 100.4, name, size=8.6)
+        d.text(32.4 + 19.5 * k, 97.8, tag, size=9.0, color=INK2, ha="left", va="top", linespacing=1.35)
 
     head(1.0, 85.6, "Entry points of the method")
     head(34.0, 85.6, "Orchestration")
