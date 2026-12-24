@@ -1,9 +1,10 @@
-........................................................................ [ 17%]
-........................................................................ [ 35%]
-........................................................................ [ 52%]
-........................................................................ [ 70%]
-........................................................................ [ 87%]
-...................................................                      [100%]
+........................................................................ [ 15%]
+........................................................................ [ 31%]
+..........................................................s............. [ 47%]
+........................................................................ [ 63%]
+........................................................................ [ 79%]
+........................................................................ [ 95%]
+....................                                                     [100%]
 =============================== warnings summary ===============================
 tests/test_architecture_study.py::test_study_runs_from_training_to_its_table
   /tmp/RTT/src/rtt/models.py:91: UserWarning: Sparse invariant checks are implicitly disabled. Memory errors (e.g. SEGFAULT) will occur when operating on a sparse tensor which violates the invariants, but checks incur performance overhead. To silence this warning, explicitly opt in or out. See `torch.sparse.check_sparse_tensor_invariants.__doc__` for guidance.  (Triggered internally at /__w/pytorch/pytorch/aten/src/ATen/Context.cpp:953.)
@@ -23,7 +24,7 @@ tests/test_dataset_adapters.py::test_facebook_mat_excludes_gender_features_and_k
           on 2D shapes from e.g. `A.sum(axis=0)` it may not matter to you.
           See the spmatrix to sparray migration guide for details.
           https://docs.scipy.org/doc/scipy/reference/sparse.migration_to_sparray.html
-          
+
     data = loadmat(file)
 
 tests/test_gate_training.py::test_adapter_starts_at_the_incumbent_and_does_not_store_it
@@ -32,4 +33,4 @@ tests/test_gate_training.py::test_adapter_starts_at_the_incumbent_and_does_not_s
     assert float(candidates[0].abs().max()) == 0.0 < float(candidates[1].abs().max())
 
 -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
-411 passed, 7 warnings in 244.11s (0:04:04)
+451 passed, 1 skipped, 7 warnings in 173.77s (0:02:53)
