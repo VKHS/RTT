@@ -4,7 +4,7 @@
     python docs/figures/make_measured_figures.py                 # all of them
     python docs/figures/make_measured_figures.py --only digits
 
-``digits``, ``stream`` and ``social`` run the examples. ``study``, ``recipe`` and ``architectures`` read ``results/``.
+``digits``, ``stream`` and ``social`` run the examples. The others read ``results/``.
 Nothing here is typed in by hand; ``make_figures.py`` draws the method diagrams
 and the values that the paper reports.
 """
@@ -116,6 +116,56 @@ def stream() -> None:
               ylim=(0, 101))
     right.set_title("(b)  No guarded call passes the limit", fontsize=12.5, fontweight="semibold", loc="left", pad=34)
     save(fig, "measured_stream.png")
+
+
+# --------------------------------------------------------------------------
+UPDATE_STYLE = {"more_data": (BLUE, "o"), "stronger": ("#008f7a", "s"), "pruned": (VIOLET, "D"),
+                "narrow": (ORANGE, "^"), "lost": ("#c2185b", "v"), "swapped": ("#b07800", "X")}
+
+
+def updates(folder: Path = ROOT / "results/guard_updates") -> None:
+    """Accuracy of six kinds of updates against the budget of the guard, on four data sets."""
+    import importlib.util
+    specification = importlib.util.spec_from_file_location("guard_updates", ROOT / "experiments/guard_updates/run.py")
+    source = importlib.util.module_from_spec(specification)
+    specification.loader.exec_module(source)
+    calls, _, study = source.read(folder)
+    summary = source.Summary(calls)
+    budgets = [call for call, _ in study["budgets"]]
+    place = np.r_[np.arange(len(budgets)), len(budgets) + 0.4]
+    fig = plt.figure(figsize=(WIDTH, 6.6))
+    left, gap, width = 0.075, 0.018, (0.985 - 0.075 - 3 * 0.018) / 4
+    rows = [fig.add_axes((left + k * (width + gap), y, width, 0.325)) for y in (0.52, 0.135) for k in range(4)]
+    curves = {(d, u): np.array([100 * summary.change(d, u, p).mean() for p in (*(f"guard_{b:g}" for b in budgets), "update")])
+              for d in summary.datasets for u in source.UPDATES}
+    for k, dataset in enumerate(summary.datasets):
+        for row, axis in enumerate((rows[k], rows[k + 4])):
+            axis.axhline(0, color=INK3, lw=1.1, zorder=2)
+            axis.axvspan(study["main"] - 0.3, study["main"] + 0.3, color="#e3effc", lw=0, zorder=0)
+            grid_y(axis)
+            for update, (colour, marker) in UPDATE_STYLE.items():
+                values = curves[dataset, update]
+                if (values[-1] > 0) != (row == 0):
+                    continue
+                axis.plot(place[:-1], values[:-1], color=colour, lw=2, marker=marker, ms=6.5, mec="white", mew=0.9, zorder=4)
+                axis.plot(place[-2:], values[-2:], color=colour, lw=1.1, ls=(0, (2, 2)), zorder=3)
+                axis.plot(place[-1], values[-1], marker=marker, ms=7.5, color="white", mec=colour, mew=1.7, zorder=4, clip_on=False)
+            axis.set(xlim=(place[0] - 0.4, place[-1] + 0.5), xticks=place, xticklabels=[*(f"{b:g}" for b in budgets), "no\nguard"] if row else [])
+            axis.yaxis.set_major_locator(plt.MultipleLocator(20 if row else 5))
+            if k:
+                axis.set_yticklabels([])
+        rows[k].set_title(source.DATASETS[dataset], fontsize=12.5, fontweight="semibold", loc="left", pad=8)
+    good, bad = [v for v in curves.values() if v[-1] > 0], [v for v in curves.values() if v[-1] <= 0]
+    for axes, group, label in ((rows[:4], good, "updates that help:\naccuracy change (points)"), (rows[4:], bad, "updates that went wrong:\naccuracy change (points)")):
+        low, high = min(0, min(v.min() for v in group)), max(0, max(v.max() for v in group))
+        for axis in axes:
+            axis.set_ylim(low - 0.06 * (high - low), high + 0.08 * (high - low))
+        axes[0].set_ylabel(label, fontsize=11)
+    fig.text(0.53, 0.014, "budget of the guard, nats per call (ten times as much per item)", ha="center", fontsize=11.5, color=INK2)
+    marks = [plt.Line2D([], [], marker=marker, color=colour, lw=2, ms=7, mec="white") for colour, marker in UPDATE_STYLE.values()]
+    fig.legend(marks, list(source.UPDATES.values()), ncol=3, loc="center", bbox_to_anchor=(0.53, 0.945), fontsize=10.8, columnspacing=2.4,
+               handletextpad=0.6, labelspacing=0.45)
+    save(fig, "measured_updates.png")
 
 
 # --------------------------------------------------------------------------
@@ -409,7 +459,7 @@ def social() -> None:
 
 
 # --------------------------------------------------------------------------
-FIGURES = {"digits": digits, "stream": stream, "study": study, "recipe": recipe, "architectures": architectures, "social": social}
+FIGURES = {"digits": digits, "updates": updates, "stream": stream, "study": study, "recipe": recipe, "architectures": architectures, "social": social}
 
 
 def main(argv=None) -> None:

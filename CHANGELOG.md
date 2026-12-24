@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.0
+
+### New
+
+- [Good updates and broken ones](experiments/guard_updates/): `rtt.guard` around six kinds of updates on digits, Fashion-MNIST, Banking77 and CLINC150, with a sweep over the budgets. [Measured](results/guard_updates/) on the official test parts with five seeds: with the budgets of the front page the guard keeps 69% of the accuracy that good updates gain, and no broken update costs more than 0.2 points of accuracy instead of up to 61.
+- `docs/EXTENDING.md` says how to choose the two budgets, with numbers.
+
 ## 1.2.0
 
 ### New

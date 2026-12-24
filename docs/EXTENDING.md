@@ -21,6 +21,8 @@ Choosing the two numbers:
 | `row_budget = h` | no class of any row falls below `exp(-h)` times today's probability | 0.5 keeps 61%, 1.0 keeps 37% |
 | `call_budget = H` | the mean loss of a call rises by at most `H` nats, for every possible labelling | the largest increase you would accept on your worst day |
 
+In a [study of 24 updates](../results/guard_updates/) on images and texts, 0.05 per call and 0.5 per row kept 69% of the accuracy that good updates gain, and no broken update cost more than 0.2 points. With 0.1 and 1.0 it was 88%, and up to 3.4 points. A model that is already confident needs a larger budget before its answers change.
+
 Tune both on development data, freeze them, and then measure fresh calls with `guard.audit`, which returns a bound on the regression rate and a lower bound on the mean gain.
 
 ## 2. Bring your own internal update

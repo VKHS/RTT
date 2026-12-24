@@ -26,7 +26,7 @@ The guard sees the two predictions of a call of 256 items and no labels. The bud
 
 The recipes were chosen on held-out parts of the training data (`--development`). There, with one to three seeds, the guard kept between 70% and 77% of the accuracy that a good update gains on the two text sets, and between 4% and 71% on the two image sets. The broken updates cost it at most 0.3 points of accuracy.
 
-The code, [`study.json`](study.json) and these questions were committed before the official test parts were used:
+The code, [`study.json`](study.json) and these questions were [committed](https://github.com/VKHS/RTT/commit/6e499d371bf60f2bf9cecffcd265aee842a8b305) before the official test parts were used:
 
 1. Does every guarded call keep both budgets, for good and for broken updates?
 2. How much of the accuracy and of the log-loss that a good update gains does the guard keep?
@@ -34,7 +34,7 @@ The code, [`study.json`](study.json) and these questions were committed before t
 4. Does the guard keep more than an average of the two models that gives the same guarantee?
 5. How do these answers change with the budgets?
 
-An update counts as good for a data set when it raises the test accuracy in the mean over five seeds.
+An update counts as good for a data set when it raises the test accuracy in the mean over five seeds. The answers are in [results/guard_updates](../../results/guard_updates/).
 
 ## Run it
 

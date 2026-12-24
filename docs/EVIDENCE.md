@@ -9,14 +9,14 @@ For every part of [the paper](https://arxiv.org/abs/2609.34904): where it lives 
 | **Tested** | Implemented and exercised by the test suite on generated fixtures; no benchmark run yet |
 | **In the paper** | Reported there; this repository has no code for it yet |
 
-Measurements use citation graphs built from the public arXiv snapshot, which run on a laptop: [computer science](../experiments/arxiv_cs2019/) for every stage of the native engine, and [condensed matter](../experiments/arxiv_architectures/) for six frozen architectures in the shared engine. The paper's main audit is on ogbn-arxiv, which needs a GPU and the OGB download; its configuration is ready in [`configs/arxiv_recommended.json`](../configs/arxiv_recommended.json).
+Measurements use citation graphs built from the public arXiv snapshot, which run on a laptop: [computer science](../experiments/arxiv_cs2019/) for every stage of the native engine, and [condensed matter](../experiments/arxiv_architectures/) for six frozen architectures in the shared engine. The guard is also measured on [four sets of images and texts](../experiments/guard_updates/). The paper's main audit is on ogbn-arxiv, which needs a GPU and the OGB download; its configuration is ready in [`configs/arxiv_recommended.json`](../configs/arxiv_recommended.json).
 
 ## Guarantees
 
 | Paper | Code | Status here |
 |---|---|---|
 | G1, G2, G3: floor, call budget and ceiling of the served prediction (Table 1, Theorem 1) | `Checker`, `serve` in [`core/checker.py`](../src/rtt/core/checker.py); `ReferenceTailEngine` in [`adaptation.py`](../src/rtt/adaptation.py) | **Measured**: every audited call is compared with the exact divergence of a full second run, for seven frozen networks |
-| G1 and G2 for any two classifiers (Proposition 1(iv), Theorem 2(i)) | [`guard.py`](../src/rtt/guard.py) | **Measured** around two fine-tuned models on arXiv-CS-2019 and on three examples; property tests with adversarial updates |
+| G1 and G2 for any two classifiers (Proposition 1(iv), Theorem 2(i)) | [`guard.py`](../src/rtt/guard.py) | **Measured** around [24 updates](../results/guard_updates/) of image and text classifiers and two fine-tuned models on arXiv-CS-2019; property tests with adversarial updates |
 | G4, G5: regression rate, mean gain, negative flips (Theorems 3 and 4) | [`core/statistics.py`](../src/rtt/core/statistics.py), `reduce_suite` | **Measured** on the final-audit papers, once |
 | G6: slope coverage implies no loss increase (Lemma 6) | [`core/calibration.py`](../src/rtt/core/calibration.py) | **Measured**: radii per depth and member are in `radii.json` |
 | Selection of a member by a fixed sequence (Section 3.5) | `apply_selection` in [`core/gates.py`](../src/rtt/core/gates.py) | **Measured** |

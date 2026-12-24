@@ -137,6 +137,54 @@ def test_front_page_quotes_the_architecture_study_correctly(architectures):
     assert "and {:.1f} to {:.1f} times for the two shallow ones".format(min(shallow), max(shallow)) in text
 
 
+# --------------------------------------------------------------------------
+# Good updates and broken ones
+@pytest.fixture(scope="module")
+def updates():
+    specification = importlib.util.spec_from_file_location("guard_updates", ROOT / "experiments/guard_updates/run.py")
+    module = importlib.util.module_from_spec(specification)
+    specification.loader.exec_module(module)
+    folder = ROOT / "results/guard_updates"
+    calls, classes, study = module.read(folder)
+    assert study == json.loads(module.STUDY.read_text())
+    assert (folder / "TABLES.md").read_text() == module.tables(calls, classes, study)
+    return module, calls, study
+
+
+def test_every_guarded_update_stays_inside_its_budgets(updates):
+    module, calls, study = updates
+    assert {(r["dataset"], r["seed"]) for r in calls} == {(d, s) for d in module.DATASETS for s in study["seeds"]}
+    for call, row in study["budgets"]:
+        rows = [r for r in calls if r["policy"] == f"guard_{call:g}"]
+        assert {(r["dataset"], r["update"]) for r in rows} == {(d, u) for d in module.DATASETS for u in module.UPDATES}
+        assert max(r["worst_labels_call"] for r in rows) <= call and max(r["worst_labels_item"] for r in rows) <= row
+
+
+def test_front_page_quotes_the_study_of_updates_correctly(updates):
+    module, calls, study = updates
+    summary = module.Summary(calls)
+    main, double = (f"guard_{study['budgets'][study['main'] + k][0]:g}" for k in (0, 1))
+    change = {(d, u, p): 100 * summary.change(d, u, p).mean() for d in module.DATASETS for u in module.UPDATES
+              for p in ("update", "average", main, double)}
+    pairs = [(d, u) for d in module.DATASETS for u in module.UPDATES]
+    good = [k for k in pairs if change[(*k, "update")] > 0]
+    broken = [k for k in pairs if k not in good]
+
+    def kept(policy):
+        return sum(change[(*k, policy)] for k in good) / sum(change[(*k, "update")] for k in good)
+
+    text = (ROOT / "README.md").read_text()
+    text = text[text.index("### Good updates and broken ones"):text.index("### An update that breaks while it runs")]
+    lost = [-change[(*k, "update")] for k in broken]
+    assert f"the {len(broken)} updates in the lower row cost {min(lost):.0f} to {max(lost):.0f} points of accuracy" in text
+    assert f"none costs more than {max(-change[(*k, main)] for k in broken):.1f}" in text
+    assert f"The guard keeps {kept(main):.0%} of the accuracy that the {len(good)} updates in the upper row gain, and {kept(double):.0%} with twice" in text
+    assert f"Averaging the two models under the same guarantee keeps {kept('average'):.0%}" in text
+    assert all(change[d, "lost", main] > max(0, change[d, "lost", "update"]) for d in module.DATASETS)
+    forest = [100 * summary.change("fashion_mnist", "stronger", f"guard_{call:g}").mean() for call, _ in study["budgets"]]
+    assert next(call for (call, _), value in zip(study["budgets"], forest) if value > 0.9 * change["fashion_mnist", "stronger", "update"]) == 4 * study["budgets"][study["main"]][0]
+
+
 # name in the README: (records, policy)
 README_ROWS = {
     "RTT": ("audit_mixture", "rtt_registered"),

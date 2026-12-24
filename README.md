@@ -37,7 +37,7 @@ python examples/replace_a_model.py --repeats 20   # the same over 20 random spli
 
 Over 20 random splits the guarded model has the lowest log-loss in all 20 and the highest accuracy in 19.
 
-**Contents.** [Guard your own update](#guard-your-own-update) · [The idea of the paper](#the-idea-of-the-paper-no-second-model-run) · [Measured here](#measured-with-this-repository) · [How it works, in pictures](#how-rtt-works-in-pictures) · [Reported in the paper](#results-reported-in-the-paper) · [The repository](#what-is-in-the-repository) · [Build on it](#build-on-it) · [Citation](#citation)
+**Contents.** [Guard your own update](#guard-your-own-update) · [Good and broken updates](#good-updates-and-broken-ones) · [The idea of the paper](#the-idea-of-the-paper-no-second-model-run) · [Measured here](#measured-with-this-repository) · [How it works, in pictures](#how-rtt-works-in-pictures) · [Reported in the paper](#results-reported-in-the-paper) · [The repository](#what-is-in-the-repository) · [Build on it](#build-on-it) · [Citation](#citation)
 
 ## Guard your own update
 
@@ -65,6 +65,23 @@ if watch.update(loss_today, loss_served):
 
 While the agreed rate holds, the alarm goes off with probability at most `level`, however long the service runs.
 
+### Good updates and broken ones
+
+What does the guard cost when an update is good, and what does it save when it is not? [Measured](results/guard_updates/) for six kinds of updates on four public data sets, images and texts, with five seeds each:
+
+![Accuracy change against the budget of the guard, one column for each data set (digits, Fashion-MNIST, Banking77, CLINC150). Upper row, updates that help: the gain grows with the budget. Lower row, updates that went wrong: the change is zero up to a budget of 0.05 and falls to as much as minus 61 points without a guard](docs/figures/measured_updates.png)
+
+Each column is a data set and each line an update. The shaded budget is the one of this page: 0.05 nats per call and 0.5 per item.
+
+- **A broken update stops at the guard.** Served as they are, the 13 updates in the lower row cost 2 to 61 points of accuracy. Guarded, none costs more than 0.2.
+- **A good one gets through for the most part.** The guard keeps 69% of the accuracy that the 11 updates in the upper row gain, and 88% with twice the budget. Averaging the two models under the same guarantee keeps 21%.
+- **A half-broken one becomes useful.** Where a tenth of the classes was lost in training, the guarded model is more accurate than both models, on all four data sets.
+- **You choose the budget on your own data:** the largest one at which the lower lines are still flat. The random forest on Fashion-MNIST needs four times the shaded one.
+
+```bash
+python experiments/guard_updates/run.py --datasets digits    # the first column, under a minute
+```
+
 ### An update that breaks while it runs
 
 Test-time adaptation keeps changing a model that is already serving. Here it helps for about a hundred calls, drifts, and collapses when the stream narrows to two classes per call. Unguarded, 58% of the calls get worse by more than 0.02 nats and single calls lose up to 0.9. Guarded, the mean loss improves in both halves of the stream and no call loses more than the 0.05 it was allowed. The monitor raises its alarm on the unguarded model at call 138, long before the collapse.
@@ -79,7 +96,7 @@ More to run: [`collapsing_adaptation.py`](examples/collapsing_adaptation.py) rep
 
 **Why not a canary release?** A canary reports the average, after the fact. The floor covers every single prediction before anyone sees it. The two work well together: release the guarded model to a few users first and let the monitor watch.
 
-**Why not average the two models?** An average keeps a floor too, but it spends the budget on all classes alike. On the digits above, over 20 splits, the largest average with the same guarantee has a log-loss of 0.307 and the guard 0.290 (`replace_a_model.py --repeats 20 --average`).
+**Why not average the two models?** An average keeps a floor too, but it spends the budget on all items and classes alike. The guard spends it where the update claims the most. That is the difference between 21% and 69% of the gained accuracy above.
 
 **What does it cost?** Both models run, plus the guard: 11 ms for 1,000 rows of 10 classes, 0.3 s for 1,000 rows of 1,000 classes, on one CPU core. A row can be any distribution over classes, also the next-token distribution of a language model.
 
@@ -265,7 +282,7 @@ These figures plot the values reported in [arXiv:2609.34904](https://arxiv.org/a
 | [`src/rtt/guard.py`](src/rtt/guard.py) | The guard for any two classifiers, in one file |
 | [`src/rtt/core/`](src/rtt/core/) | The in-network engine: prices, admission, checker, calibration and audit |
 | [`src/rtt/`](src/rtt/) | A second engine that prices steps by running the remaining layers, for GCN, GraphSAGE, APPNP, GCNII, GRAND, tanh diffusion, GIN, ResNet-50 and an MLP |
-| [`experiments/`](experiments/) | Eleven dataset profiles and [six frozen architectures](experiments/arxiv_architectures/), each with its own configuration, launcher and notes |
+| [`experiments/`](experiments/) | Eleven dataset profiles, [six frozen architectures](experiments/arxiv_architectures/) and [the guard around 24 updates](experiments/guard_updates/), each with its own configuration, launcher and notes |
 | [`results/`](results/) | Records, tables and summaries measured with this code |
 | [`docs/`](docs/) | [Evidence for every claim](docs/EVIDENCE.md) · [method and equations](docs/NATIVE_ARXIV_METHOD.md) · [running the experiments](docs/REPRODUCING.md) · [data sources](docs/DATA_SOURCES.md) · [protocols](docs/DATASET_PROTOCOLS.md) · [clusters](docs/ARRHENIUS.md) |
 

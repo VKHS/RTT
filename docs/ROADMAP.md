@@ -10,7 +10,7 @@ Open work, the smallest items first. Anything here is a good reason to open an i
 | `guard` for multi-label outputs, one Bernoulli floor per label | `continuous_floor_frontier` on two-class rows |
 | A scikit-learn wrapper: `GuardedClassifier(today, update, call_budget=…)` | `examples/replace_a_model.py` |
 | A plot helper for `guard.audit`: running bound against the number of calls | `rtt.core.statistics.betting_ucb(..., return_path=True)` |
-| A second notebook on fine-tuned text classifiers | `examples/replace_a_model.ipynb` |
+| A notebook on a fine-tuned language model as classifier | `examples/replace_a_model.ipynb`; two text sets are ready in `experiments/guard_updates/run.py` |
 
 ## Experiments
 
