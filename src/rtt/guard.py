@@ -23,7 +23,8 @@ True
 
 :func:`audit` turns the measured losses of independent calls into a regression-rate
 bound and a lower bound on the mean gain. :class:`Monitor` watches a running service
-and raises an alarm when calls get worse more often than you accept.
+and raises an alarm when calls get worse more often than you accept. :class:`NextToken`
+is the guard for a language model while it writes.
 
 This is the output-space rule of the paper (Proposition 1(iv) and Theorem 2(i)).
 It needs both predictions. The engine in ``rtt.core`` applies the same budgets
@@ -40,7 +41,7 @@ import torch
 
 from .frontier import continuous_floor_frontier
 
-__all__ = ["Audit", "Monitor", "Served", "audit", "floor", "serve"]
+__all__ = ["Audit", "Monitor", "NextToken", "Served", "audit", "floor", "serve"]
 _TINY = 1e-300
 
 
@@ -120,7 +121,9 @@ def serve(reference, update, *, call_budget: float = 0.05, row_budget: float = 1
 
     The call budget goes where the update claims the largest gain per nat of risk
     (water-filling), and each row receives the closest distribution to the update
-    that respects its floor. An update with NaN, infinite, negative or
+    that respects its floor. For a row with budget ``h`` this is
+    ``max(today, update / rho) / exp(h)``, with ``rho`` such that it sums to one:
+    every class keeps ``today / exp(h)``, whatever the update says. An update with NaN, infinite, negative or
     unnormalised rows is rejected for the whole call. NumPy arrays and torch
     tensors are accepted; the result has the type of ``reference``. Values are
     float64 computations checked after the fact, not a floating-point proof.
@@ -170,6 +173,35 @@ def serve(reference, update, *, call_budget: float = 0.05, row_budget: float = 1
     if not (math.isfinite(total) and total <= call_budget and float(damage.max()) <= row_budget):
         return fall_back("the served output did not pass the budget check")
     return Served(out, False, "", total, damage.cpu().numpy(), h.cpu().numpy())
+
+
+class NextToken:
+    """A floor under every next token of a language model.
+
+    Give it to ``generate`` of Hugging Face transformers, which runs the new model::
+
+        new.generate(**inputs, logits_processor=[guard.NextToken(today, budget=0.1)])
+
+    Every token keeps at least ``exp(-budget)`` times the probability that ``today``
+    gives it after the same text. So the perplexity of any text is at most
+    ``exp(budget)`` times what it is today. This holds for the probabilities returned
+    here; a temperature, top-k or top-p that follows changes them.
+
+    ``today`` is a model whose output has ``logits``, or a function from token numbers
+    ``[rows, length]`` to logits. It reads the whole text again for every token; a
+    function that keeps a cache saves this time.
+    """
+
+    def __init__(self, today, *, budget: float = 0.1):
+        self.today, self.budget = today, budget
+
+    def __call__(self, input_ids, scores):
+        with torch.no_grad():
+            before = self.today(input_ids)
+        before = getattr(before, "logits", before)
+        before = before[:, -1] if before.ndim == 3 else before
+        served = serve(before.double(), scores.double(), call_budget=self.budget, row_budget=self.budget, logits=True)
+        return torch.log(served.probs).to(scores)
 
 
 def audit(reference_loss, served_loss, *, call_budget: float, tolerance: float, level: float = 0.05) -> Audit:

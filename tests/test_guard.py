@@ -90,6 +90,37 @@ def test_documented_example_runs():
     assert doctest.testmod(guard).failed == 0
 
 
+def test_a_served_row_is_the_larger_of_today_and_the_scaled_update():
+    generator = np.random.default_rng(5)
+    today, update = generator.dirichlet(np.ones(30), 40), generator.dirichlet(np.full(30, 0.3), 40)
+    update[:5] = today[:5] * np.exp(0.05 * generator.normal(size=(5, 30)))          # five updates with little to offer
+    update /= update.sum(1, keepdims=True)
+    served = guard.serve(today, update, call_budget=0.2, row_budget=1.0)
+    raised = served.probs * np.exp(served.row_damage)[:, None]                      # this undoes the division by exp(h)
+    scale = (update / raised).max(1, keepdims=True)                                 # rho
+    assert np.allclose(raised, np.maximum(today, update / scale), rtol=1e-9, atol=0)
+    # Water-filling: one more nat is worth the same in every row that gets some, and less in the others.
+    price = np.maximum(scale * today - update, 0).sum(1)
+    assert served.row_damage[:5].max() < 1e-9 < 0.05 < served.row_damage[5:].min()
+    assert np.allclose(price[5:], price[5], rtol=1e-6) and price[:5].max() < price[5]
+
+
+def test_every_next_token_of_a_language_model_keeps_its_floor():
+    generator = torch.Generator().manual_seed(2)
+    today, new = (3 * torch.randn(50, 50, generator=generator) for _ in range(2))   # the next token depends on the last one
+    step = guard.NextToken(lambda ids: today[ids], budget=0.1)
+    text, floors = torch.randint(50, (4, 1), generator=generator), []
+    for _ in range(30):
+        scores = step(text, new[text[:, -1]])
+        before = torch.log_softmax(today[text[:, -1]], 1)
+        assert scores.dtype == new.dtype and torch.allclose(scores.exp().sum(1), torch.ones(4))
+        floors.append(float((before - scores).max()))
+        text = torch.cat([text, torch.multinomial(scores.exp(), 1, generator=generator)], 1)
+    assert max(floors) <= 0.1 + 1e-5 and max(floors) > 0.099
+    unguarded = torch.log_softmax(today, 1) - torch.log_softmax(new, 1)
+    assert float(unguarded.max()) > 5
+
+
 def test_large_vocabulary_in_single_precision_is_not_rejected():
     """Rows of 20,000 float32 probabilities do not sum to exactly one."""
     g = torch.Generator().manual_seed(2)
