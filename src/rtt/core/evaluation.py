@@ -122,6 +122,16 @@ class Evaluator:
                 shared["raw"] = (res, timing["total_s"])
             return shared["raw"]
 
+        def fine_tuned(variant: str):
+            if variant not in shared:
+                _api.cuda_sync()
+                t0 = time.perf_counter()
+                with torch.no_grad():
+                    z = self.models["ft"][variant].deployed_logits(ctx.x, ctx.op, ctx=ctx)[q]
+                _api.cuda_sync()
+                shared[variant] = (logp_from_logits(z), time.perf_counter() - t0)
+            return shared[variant]
+
         def plugin_q():
             if "plugin_q" not in shared:
                 corr = self.models["correctors"][cfg.primary_corrector]
@@ -289,18 +299,29 @@ class Evaluator:
                     if pd.kind == "raw" and pd.params.get("keep_for_groups"):
                         shared["raw_lp"] = lpu
                 elif pd.kind == "ft":
-                    ft = self.models["ft"][pd.params["variant"]]
-                    _api.cuda_sync()
-                    t0 = time.perf_counter()
-                    with torch.no_grad():
-                        z = ft.deployed_logits(ctx.x, ctx.op, ctx=ctx)[q]
-                    _api.cuda_sync()
-                    t_ft = time.perf_counter() - t0
-                    lp = logp_from_logits(z)
+                    lp, rec["latency_s"] = fine_tuned(pd.params["variant"])
                     m = _served_metrics(ctx, logp_r, lp, y, cfg.zeta)
                     rec.update({k: v for k, v in m.items() if not k.startswith("_")})
-                    rec["latency_s"] = t_ft
                     rec["mode"] = "FT"
+                elif pd.kind == "guard":
+                    # rtt.guard around another model: the ungated update or a fine-tuned copy
+                    from .. import guard
+                    if pd.params["update"] == "raw":
+                        res_u, t_update = raw_update()
+                        lpu = logp_from_logits(res_u.logits_T[q])
+                    else:
+                        lpu, t_update = fine_tuned(pd.params["update"])
+                    _api.cuda_sync()
+                    t0 = time.perf_counter()
+                    served = guard.serve(torch.exp(logp_r), torch.exp(lpu), call_budget=pd.params["H_plus"],
+                                         row_budget=pd.params["H_row"], weights=ctx.w64[q])
+                    _api.cuda_sync()
+                    rec["output_rule_s"] = time.perf_counter() - t0
+                    m = _served_metrics(ctx, logp_r, logp_from_probs(served.probs), y, cfg.zeta)
+                    rec.update({k: v for k, v in m.items() if not k.startswith("_")})
+                    rec.update({"H_plus": pd.params["H_plus"], "H_row": pd.params["H_row"],
+                                "latency_s": t_inc + t_update + rec["output_rule_s"],
+                                "mode": "F" if served.fallback else "GUARDED"})
                 elif pd.kind == "oracle":
                     from ..frontier import continuous_floor_frontier
                     post = ctx.cache.get("crossfit_posterior")

@@ -168,6 +168,14 @@ def spectral_norm_upper(M, squarings: int = 4):
     return torch.exp(log_bound)
 
 
+def logit_error(inc, H):
+    """Bound on the rounding error of single-precision logits of the states H, for every row and class."""
+    head = inc.head
+    size = H.to(torch.float64).abs() @ head.weight.detach().to(torch.float64).abs().t()
+    size = size + head.bias.detach().to(torch.float64).abs()
+    return (_api.gamma_m(head.weight.shape[1] + 2, _api.EPS32) + _api.EPS32) * size / float(inc.temperature.item())
+
+
 def interval_factors(Z, rho_row, split: SpectralSplit, activation: str, dtype,
                      margin_Z=None, need_curvature: bool = True, chunk: int = 32768,
                      rounding: Rounding = NO_ROUNDING, global_only: bool = False, spectral: str = "eig"):

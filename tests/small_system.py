@@ -12,10 +12,10 @@ from rtt.core import api as R
 def small_system(reference_dtype: str = "float64", hub: int = 0, adapter: bool = False, **overrides) -> SimpleNamespace:
     """``hub`` connects one node to that many others; ``adapter`` picks the residual-adapter proposal."""
     torch.manual_seed(5)
-    cfg = R.RTTConfig(T=8, open_first=3, b_window=3, hidden=12, enc_hidden=16, att_dim=4, head_hidden=16,
-                      bank_size=4, spectral_rank=4, spectral_rank_tight=8, probes_per_sign=4, nq=24,
-                      reference_dtype=reference_dtype, proposal_kind="adapter" if adapter else "bank",
-                      adapter_hidden=16, **overrides)
+    cfg = R.RTTConfig(**{**dict(T=8, open_first=3, b_window=3, hidden=12, enc_hidden=16, att_dim=4, head_hidden=16,
+                                bank_size=4, spectral_rank=4, spectral_rank_tight=8, probes_per_sign=4, nq=24,
+                                reference_dtype=reference_dtype, proposal_kind="adapter" if adapter else "bank",
+                                adapter_hidden=16), **overrides})
     n = 400
     graph = R.synthetic_graph(n=n, num_classes=3, num_features=6, seed=7, avg_degree=6)
     if hub:

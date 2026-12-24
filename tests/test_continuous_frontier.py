@@ -145,3 +145,23 @@ def test_invalid_probabilities_are_rejected(frontier):
         frontier.continuous_floor_frontier([[0.8, 0.2]], [[1.0, 0.0]], [1.0], 0.1)
     with pytest.raises(ValueError, match="normalized"):
         frontier.continuous_floor_frontier([[0.8, 0.3]], [[0.5, 0.5]], [1.0], 0.1)
+
+
+def test_large_inputs_take_the_same_budgets_as_small_ones():
+    """Big inputs find the active set by bisection, small ones look at every prefix."""
+    from rtt import frontier
+    g = torch.Generator().manual_seed(12)
+    q = torch.softmax(5 * torch.randn(420, 300, generator=g, dtype=torch.float64), 1)
+    pr = torch.softmax(5 * torch.randn(420, 300, generator=g, dtype=torch.float64), 1)
+    q[::3, :200] = 0                                                       # classes without posterior mass
+    q[1::3], pr[1::3] = torch.round(q[1::3] * 50 + 1), torch.round(pr[1::3] * 50 + 1)          # tied ratios
+    q, pr = q / q.sum(1, keepdim=True), pr / pr.sum(1, keepdim=True)
+    ratios, _, _, A, B = frontier._active_sets(q, pr)
+    thresholds = torch.log(A), B, torch.cat([ratios[:, 1:], torch.full_like(ratios[:, :1], float("inf"))], 1)
+    caps, positive = torch.full((420,), 2.0, dtype=torch.float64), torch.ones(420, dtype=torch.bool)
+    for t in (0.0, 0.01, 0.3, 2.0, 9.0, 60.0):
+        whole = frontier._budgets_at_log_multiplier(t, thresholds, caps, positive)
+        parts = [frontier._budgets_at_log_multiplier(t, [x[i:i + 60] for x in thresholds], caps[i:i + 60],
+                                                     positive[i:i + 60]) for i in range(0, 420, 60)]
+        assert torch.equal(whole, torch.cat(parts))
+        assert t > 5 or float(whole.max()) > 0

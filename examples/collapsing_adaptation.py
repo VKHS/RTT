@@ -5,6 +5,7 @@ Runs in about a minute on a laptop CPU and downloads nothing:
 
     python examples/collapsing_adaptation.py                       # prints the table
     python examples/collapsing_adaptation.py --figure stream.png   # and draws it
+    python examples/collapsing_adaptation.py --repeats 20          # 20 models and streams
     python examples/collapsing_adaptation.py --fast                # 120 calls, for continuous integration
 
 A small classifier is trained and frozen; it is the model in production. The update
@@ -16,6 +17,8 @@ every incoming batch, without labels. The stream is synthetic and generated here
 * second half: each call holds only two of the ten classes, and it collapses.
 
 ``guard.serve`` sees only the two sets of predicted probabilities, never a label.
+``guard.Monitor`` gets the loss of each call afterwards, when its labels arrive, and raises
+an alarm when more than one call in ten gets worse.
 """
 from __future__ import annotations
 
@@ -34,6 +37,7 @@ from rtt import guard  # noqa: E402
 
 CLASSES, FEATURES, BATCH = 10, 32, 128
 CALL_BUDGET, ROW_BUDGET, TOLERANCE = 0.05, 1.0, 0.02
+ACCEPTED_RATE = 0.10                                             # of calls worse by more than the tolerance
 
 
 class Classifier(nn.Module):
@@ -52,17 +56,10 @@ def sample(centres, labels, generator, shifted: bool):
     return 0.75 * x + 0.35 if shifted else x
 
 
-def main(argv=None) -> dict:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--calls", type=int, default=600)
-    parser.add_argument("--fast", action="store_true", help="120 calls")
-    parser.add_argument("--figure", type=Path, help="write the figure here")
-    parser.add_argument("--seed", type=int, default=0)
-    args = parser.parse_args(argv)
-    calls = 120 if args.fast else args.calls
-    start = time.time()
-    torch.manual_seed(args.seed)
-    g = torch.Generator().manual_seed(args.seed + 1)
+def stream(seed: int, calls: int) -> dict:
+    """Train one model and serve one stream."""
+    torch.manual_seed(seed)
+    g = torch.Generator().manual_seed(seed + 1)
     centres = 0.55 * torch.randn(CLASSES, FEATURES, generator=g)
 
     # 1. Train the model that is in production, then freeze it.
@@ -81,7 +78,8 @@ def main(argv=None) -> dict:
 
     # 2. Serve the stream: adapt on each batch, then guard the adapted prediction.
     change = {"update": [], "guarded": []}
-    reference_loss, served_loss, largest_row, fallbacks = [], [], 0.0, 0
+    monitors = {name: guard.Monitor(rate=ACCEPTED_RATE, tolerance=TOLERANCE, level=0.01) for name in change}
+    largest_row, fallbacks = 0.0, 0
     for call in range(calls):
         classes = torch.arange(CLASSES) if call < calls // 2 else torch.randperm(CLASSES, generator=g)[:2]
         y = classes[torch.randint(len(classes), (BATCH,), generator=g)]
@@ -94,31 +92,52 @@ def main(argv=None) -> dict:
             today, update = torch.softmax(model(x), 1), torch.softmax(adapted(x), 1)
         result = guard.serve(today, update, call_budget=CALL_BUDGET, row_budget=ROW_BUDGET)
         loss = [float(F.nll_loss(torch.log(p.clamp_min(1e-30)), y)) for p in (today, update, result.probs)]
-        change["update"].append(loss[1] - loss[0])
-        change["guarded"].append(loss[2] - loss[0])
-        reference_loss.append(loss[0])
-        served_loss.append(loss[2])
+        for name, served in (("update", loss[1]), ("guarded", loss[2])):
+            change[name].append(served - loss[0])
+            monitors[name].update(loss[0], served)
         largest_row = max(largest_row, float(result.row_damage.max()))
         fallbacks += result.fallback
 
-    # 3. Report.
     half, rows = calls // 2, {}
-    print(f"\n{calls} calls of {BATCH} rows; loss change against the frozen model, in nats (lower is better)\n")
-    print(f"{'':<22}{'first half':>12}{'second half':>13}{'worst call':>12}{'calls worse by >' + str(TOLERANCE):>24}")
-    for name, label in (("update", "update, unguarded"), ("guarded", "update, guarded")):
+    for name in change:
         d = np.asarray(change[name])
         rows[name] = {"first_half": d[:half].mean(), "second_half": d[half:].mean(), "worst": d.max(),
-                      "worse": float((d > TOLERANCE).mean())}
-        r = rows[name]
-        print(f"{label:<22}{r['first_half']:>+12.3f}{r['second_half']:>+13.3f}{r['worst']:>+12.3f}{r['worse']:>23.1%}")
-    print(f"\nGuaranteed for every update and every label: a call can lose at most {CALL_BUDGET} nats, a row at most "
-          f"{ROW_BUDGET}.\nObserved: worst call {rows['guarded']['worst']:+.3f}, largest possible row loss "
-          f"{largest_row:.3f}, {fallbacks} fallbacks.  ({time.time() - start:.0f} s)")
-    if args.figure:
-        draw(change, half, args.figure)
-        print(f"Figure: {args.figure}")
+                      "worse": float((d > TOLERANCE).mean()), "alarm": monitors[name].alarm_at}
     assert rows["guarded"]["worst"] <= CALL_BUDGET + 1e-6 and largest_row <= ROW_BUDGET
-    return {"change": change, "rows": rows}
+    return {"change": change, "rows": rows, "largest_row": largest_row, "fallbacks": fallbacks}
+
+
+def main(argv=None) -> dict:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--calls", type=int, default=600)
+    parser.add_argument("--fast", action="store_true", help="120 calls")
+    parser.add_argument("--figure", type=Path, help="write the figure here")
+    parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--repeats", type=int, default=1, help="number of models and streams, one per seed")
+    args = parser.parse_args(argv)
+    calls, start = 120 if args.fast else args.calls, time.time()
+    runs = [stream(args.seed + k, calls) for k in range(args.repeats)]
+    print(f"\n{f'{args.repeats} streams of ' if args.repeats > 1 else ''}{calls} calls of {BATCH} rows; "
+          "loss change against the frozen model, in nats (lower is better)\n")
+    print(f"{'':<20}{'first half':>12}{'second half':>13}{'worst call':>12}{'calls worse by >' + str(TOLERANCE):>23}"
+          f"{'alarm at call':>{15 if args.repeats == 1 else 31}}")
+    for name, label in (("update", "update, unguarded"), ("guarded", "update, guarded")):
+        rows = [run["rows"][name] for run in runs]
+        first, second, worse = (np.mean([r[k] for r in rows]) for k in ("first_half", "second_half", "worse"))
+        alarms = [r["alarm"] for r in rows if r["alarm"]]
+        if args.repeats == 1:
+            alarm = f"{alarms[0] if alarms else 'none':>15}"
+        else:
+            alarm = f"{f'{len(alarms)} streams' + (f', median {np.median(alarms):.0f}' if alarms else ''):>31}"
+        print(f"{label:<20}{first:>+12.3f}{second:>+13.3f}{max(r['worst'] for r in rows):>+12.3f}{worse:>23.1%}{alarm}")
+    print(f"\nGuaranteed for every update and every label: a call can lose at most {CALL_BUDGET} nats, a row at most "
+          f"{ROW_BUDGET}.\nObserved: worst call {max(r['rows']['guarded']['worst'] for r in runs):+.3f}, largest possible "
+          f"row loss {max(r['largest_row'] for r in runs):.3f}, {sum(r['fallbacks'] for r in runs)} fallbacks."
+          f"  ({time.time() - start:.0f} s)")
+    if args.figure:
+        draw(runs[0]["change"], calls // 2, args.figure)
+        print(f"Figure: {args.figure}")
+    return {"change": runs[0]["change"], "rows": runs[0]["rows"], "runs": runs}
 
 
 def draw(change, half, path) -> None:

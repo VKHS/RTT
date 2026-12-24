@@ -292,6 +292,20 @@ class RTTSystem:
         scale = _api.exact_row_scale(cand, self.inc.logits(Hbar)[rows], self.A64, allowance, cap_rows)
         return cand * scale.unsqueeze(2), scale
 
+    def spendable(self, ctx: _api.CallContext, H, spec: PolicySpec) -> float:
+        """Call budget minus what the checker will add for its own arithmetic.
+
+        A share of the budget is always kept. A small budget also has to cover the rounding of
+        single-precision logits, which does not shrink with it: twice the checker's allowance at
+        the state H, the last one that both runs share.
+        """
+        budget = float(spec.H_plus)
+        if self.cfg.budget_reserve <= 0:
+            return budget
+        error = _api.logit_error(self.inc, H[ctx.q_idx]).max(1).values
+        rows = 4.0 * error + 2.0 * (self.inc.num_classes + 6) * _api.EPS32
+        return max(0.0, min(budget * (1.0 - self.cfg.budget_reserve), budget - 2.0 * float(ctx.w64[ctx.q_idx] @ rows)))
+
     # ------------------------------------------------------------------
     def run(self, ctx: _api.CallContext, spec: PolicySpec, hook: Optional[Callable] = None,
             stop_after: Optional[int] = None, keep_records: bool = True,
@@ -313,7 +327,7 @@ class RTTSystem:
         states = list(ctx.inc_states[: start + 1])
         H = states[-1]
         r_prov = torch.zeros(ctx.n, dtype=torch.float32, device=H.device)
-        B = float(spec.H_plus) * (1.0 - cfg.budget_reserve)
+        B = self.spendable(ctx, H, spec)
         l0 = None
         steps: Dict[int, Any] = {}
         records: Dict[int, DepthRecord] = {}
@@ -336,9 +350,10 @@ class RTTSystem:
             if is_open and (B > 1e-15 or spec.kind == "raw"):
                 td = time.perf_counter()
                 if spec.kind == "raw":
-                    cand = (self.proposal if self.raw_proposal is None else self.raw_proposal).candidates(Hbar, l, ctx)
+                    ungated = self.proposal if self.raw_proposal is None else self.raw_proposal
+                    cand = ungated.candidates(Hbar, l, ctx)
                     cand = _api.norm_trim(cand, spec.row_trim if spec.row_trim is not None else self.row_trim)
-                    v = cfg.proposal_raw_weight * cand.sum(0)
+                    v = cfg.proposal_raw_weight * getattr(ungated, "raw_share", 1.0) * cand.sum(0)
                     rec = DepthRecord(depth=l, kind="raw", step_norm=float(torch.linalg.norm(v).item()))
                     records[l] = rec
                 else:

@@ -47,10 +47,42 @@ class HeavyTerms:
         self.lse_z = None if z is None else torch.logsumexp(self.z, dim=1)
         self.dev = self.U.device
         self.calls = 0
+        self._point, self._known, self._gp = None, {}, None
 
     def _y(self, t: np.ndarray):
         tt = torch.from_numpy(np.ascontiguousarray(t, dtype=np.float64)).to(self.dev)
         return torch.einsum("icv,v->ic", self.U, tt)
+
+    def _at(self, t: np.ndarray, name: str, compute: Callable):
+        """One intermediate result at ``t``. The solver evaluates several terms at the same point."""
+        point = np.asarray(t, dtype=np.float64).tobytes()
+        if point != self._point:
+            self._point, self._known = point, {}
+        if name not in self._known:
+            self._known[name] = compute()
+        return self._known[name]
+
+    def _upper(self, t):
+        """Change of the log-partition function of every row."""
+        return self._at(t, "upper", lambda: torch.logsumexp(self.z + self._at(t, "y", lambda: self._y(t)), 1) - self.lse_z)
+
+    def _shifted(self, t, need_hess: bool):
+        """Gradient and curvature of the log-partition function."""
+        return self._at(t, f"shifted{need_hess}",
+                        lambda: self._gh(torch.softmax(self.z + self._at(t, "y", lambda: self._y(t)), dim=1), need_hess))
+
+    def values(self, points: np.ndarray, constraint: str, remainder: bool):
+        """Constraint value and remainder at every row of ``points`` [S, nv], in one pass."""
+        self.calls += 1
+        y = torch.einsum("icv,sv->sic", self.U, torch.from_numpy(np.ascontiguousarray(points)).to(self.dev))
+        lowest = torch.logsumexp(-self.beta * y, dim=2) / self.beta
+        mean = None if self.p is None else (self.p * y).sum(2)
+        upper = torch.logsumexp(self.z + y, dim=2) - self.lse_z if constraint == "cplus" or remainder else None
+        out = [((mean if constraint == "env" else upper) + lowest) @ self.w]
+        if remainder:
+            out.append((upper - mean) @ self.w)
+        out = torch.stack(out).cpu().numpy()
+        return out[0], (out[1] if remainder else None)
 
     def _gh(self, probs, need_hess: bool):
         Up = torch.einsum("icv,ic->iv", self.U, probs)
@@ -60,6 +92,12 @@ class HeavyTerms:
         H1 = torch.einsum("icv,ic,icu->vu", self.U, probs * self.w.unsqueeze(1), self.U)
         H2 = torch.einsum("iv,i,iu->vu", Up, self.w, Up)
         return g, H1 - H2
+
+    def _mean_gradient(self):
+        """Gradient of sum_i w_i p_i.y_i, the same at every point."""
+        if self._gp is None:
+            self._gp = self._gh(self.p, False)[0]
+        return self._gp
 
     def env(self, t, order: int = 2):
         """e_beta(t) = sum_i w_i [p_i.y_i + (1/beta) LSE(-beta y_i)] >= sum_i w_i max_c <p_i - e_c, y_i>."""
@@ -71,7 +109,7 @@ class HeavyTerms:
         if order == 0:
             return val, None, None
         pi = torch.softmax(-b * y, dim=1)
-        gp, _ = self._gh(self.p, False)
+        gp = self._mean_gradient()
         gpi, Hpi = self._gh(pi, order >= 2)
         g = gp - gpi
         H = None if Hpi is None else b * Hpi
@@ -80,15 +118,13 @@ class HeavyTerms:
     def cplus(self, t, order: int = 2):
         """C_beta(t) = sum_i w_i [LSE(z+y) - LSE(z) + (1/beta) LSE(-beta y)] >= C+(t)."""
         self.calls += 1
-        y = self._y(t)
+        y = self._at(t, "y", lambda: self._y(t))
         b = self.beta
-        zy = self.z + y
-        val = float(torch.dot(self.w, torch.logsumexp(zy, 1) - self.lse_z + torch.logsumexp(-b * y, 1) / b).item())
+        val = float(torch.dot(self.w, self._upper(t) + torch.logsumexp(-b * y, 1) / b).item())
         if order == 0:
             return val, None, None
-        q = torch.softmax(zy, dim=1)
         pi = torch.softmax(-b * y, dim=1)
-        gq, Hq = self._gh(q, order >= 2)
+        gq, Hq = self._shifted(t, order >= 2)
         gpi, Hpi = self._gh(pi, order >= 2)
         g = gq - gpi
         H = None if Hq is None else Hq + b * Hpi
@@ -97,14 +133,12 @@ class HeavyTerms:
     def remainder(self, t, order: int = 2):
         """rho_{T-1}(t) = sum_i w_i KL(p_i || softmax(z_i + y_i)) (exact, label-free)."""
         self.calls += 1
-        y = self._y(t)
-        zy = self.z + y
-        val = float(torch.dot(self.w, torch.logsumexp(zy, 1) - self.lse_z - (self.p * y).sum(1)).item())
+        y = self._at(t, "y", lambda: self._y(t))
+        val = float(torch.dot(self.w, self._upper(t) - (self.p * y).sum(1)).item())
         if order == 0:
             return val, None, None
-        q = torch.softmax(zy, dim=1)
-        gq, Hq = self._gh(q, order >= 2)
-        gp, _ = self._gh(self.p, False)
+        gq, Hq = self._shifted(t, order >= 2)
+        gp = self._mean_gradient()
         return val, (gq - gp).cpu().numpy(), None if Hq is None else Hq.cpu().numpy()
 
     def exact_cplus(self, t) -> float:
@@ -184,9 +218,11 @@ def build_block_gauge(G_rows, lam_rows, a_t_k: np.ndarray, n_angles: int):
 
 def barrier_solve(n_x: int, f_oracle: Callable, A_lin: np.ndarray, b_lin: np.ndarray,
                   nl: List[Callable], x0: np.ndarray, tol: float, max_newton: int = 60,
-                  mu: float = 20.0, max_outer: int = 40) -> Tuple[np.ndarray, dict]:
+                  mu: float = 20.0, max_outer: int = 40, line: Optional[Callable] = None) -> Tuple[np.ndarray, dict]:
     """Primal log-barrier method.  f_oracle(x, order) -> (val, grad, hess);
-    each nl(x, order) -> (g, grad, hess) with feasibility g < 0; linear A x < b."""
+    each nl(x, order) -> (g, grad, hess) with feasibility g < 0; linear A x < b.
+    ``line(points)`` may return the objective [S] and the constraints [len(nl), S] at the rows
+    of ``points`` together. It replaces one call per trial of the line search."""
     x = np.array(x0, dtype=np.float64)
     m = A_lin.shape[0] + len(nl)
     if x.shape != (n_x,) or not np.isfinite(x).all():
@@ -248,6 +284,22 @@ def barrier_solve(n_x: int, f_oracle: Callable, A_lin: np.ndarray, b_lin: np.nda
             return None
         return tot, g, H, fv
 
+    def step_length(x, dx, tot, slope, sb):
+        """Largest step 2^-k that keeps x strictly feasible and decreases the barrier function enough."""
+        steps = 0.5 ** np.arange(80.0)
+        points = x + steps[:, None] * dx
+        room = b_lin - points @ A_lin.T
+        inside = np.isfinite(room).all(1) & (room > 0).all(1)
+        for low in range(int(np.argmax(inside)) if inside.any() else 80, 80, 8):
+            part = slice(low, low + 8)
+            f, g = line(points[part])
+            with np.errstate(invalid="ignore", divide="ignore"):
+                value = sb * f - np.log(room[part]).sum(1) - np.log(-g).sum(0)
+                good = inside[part] & (g < 0).all(0) & np.isfinite(value) & (value <= tot + 0.25 * steps[part] * slope)
+            if good.any():
+                return float(steps[low + int(np.argmax(good))])
+        return None
+
     # initial barrier weight: best centrality
     out = total(x, 1.0, 1)
     if out is None:
@@ -300,9 +352,11 @@ def barrier_solve(n_x: int, f_oracle: Callable, A_lin: np.ndarray, b_lin: np.nda
             if lam2 / 2.0 <= 1e-10:
                 centered = True
                 break
-            step = 1.0
+            step = 1.0 if line is None else step_length(x, dx, tot, float(g @ dx), sb)
             accepted = False
-            for _ls in range(80):
+            if line is not None and step is not None:
+                xn, accepted = x + step * dx, True
+            for _ls in range(80 if line is None else 0):
                 xn = x + step * dx
                 rn = total(xn, sb, 0)
                 if rn is not None and rn[0] <= tot + 0.25 * step * float(g @ dx):
@@ -462,6 +516,19 @@ def solve_block_program(prob: dict, cfg: _api.RTTConfig) -> SolveResult:
     A_lin = np.stack(rows, 0)
     b_lin = np.asarray(rhs, dtype=np.float64)
 
+    def line(points):
+        """``f_oracle`` and the constraint at several points."""
+        t = points[:, :nv]
+        form = lambda M: ((t @ M) * t).sum(1)
+        f = t @ a_t + kappa * np.sqrt(form(S) + eps_n * eps_n)
+        g = np.zeros((0, len(t)))
+        if nl or last:
+            value, remainder = heavy.values(t, "env" if branch == "env" else "cplus", last)
+        if nl:
+            g = (value - B + (0.5 * form(np.asarray(prob["Qe"], dtype=np.float64)) if branch == "env" else 0.0))[None]
+        f = f + ((remainder + 0.5 * form(Qr)) / omega if last else 0.5 * form(Q))
+        return f, g
+
     # strictly feasible start
     t0 = np.zeros(nv)
     for k, (s0, s1) in enumerate(blocks):
@@ -486,7 +553,7 @@ def solve_block_program(prob: dict, cfg: _api.RTTConfig) -> SolveResult:
         zero.status = "no_feasible_start"
         return zero
     x, info = barrier_solve(n_x, f_oracle, A_lin, b_lin, nl, x0, tol=cfg.solver_tol * max(1.0, B),
-                            max_newton=cfg.solver_max_newton)
+                            max_newton=cfg.solver_max_newton, line=line)
     if np.shape(x) != (n_x,) or not np.isfinite(x).all():
         zero.status = "zero_invalid_solver_iterate(nonfinite_or_shape)"
         zero.newton_iters, zero.outer_iters = info.get("newton", 0), info.get("outer", 0)

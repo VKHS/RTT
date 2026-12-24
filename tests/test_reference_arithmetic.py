@@ -12,8 +12,8 @@ from small_system import small_system as _system
 
 
 def _policy(s, radius: float = 0.0, **kw):
-    return R.PolicySpec(name="reference-test", kind="rtt", H_plus=0.05, H_row=1.0,
-                        radii={l: radius for l in s.cfg.open_depths()}, **kw)
+    return R.PolicySpec(name="reference-test", kind="rtt", H_row=1.0,
+                        radii={l: radius for l in s.cfg.open_depths()}, **{"H_plus": 0.05, **kw})
 
 
 def _call(s, component: str = "clean", index: int = 0):
@@ -103,6 +103,22 @@ def test_each_row_uses_its_own_accumulation_length():
                              keep=ctx.keep)
     shared = s.checker._step_errors(monkey, H, H0, PH, Z, act, r, j)[1]
     assert bool((per_row <= shared).all()) and float(shared.median() / per_row.median()) > 5
+
+
+@pytest.mark.parametrize("budget", [2e-4, 1e-3, 0.05])
+def test_a_budget_leaves_room_for_the_checkers_own_allowance(budget):
+    """The rounding of float32 logits costs the same at every budget; it must not consume a small one."""
+    s = _system("float64")
+    released = 0
+    for index in range(8):
+        ctx = s.env.build(s.env.generator.make("small budget", "final19", "mixture", index))
+        with torch.no_grad():
+            _, res, certificate, _ = R.serve(s.system, s.checker, ctx, _policy(s, H_plus=budget))
+        assert certificate.mode in ("R1", "NO_STEP"), certificate.first_fail
+        assert certificate.damage_bound <= budget
+        assert s.system.spendable(ctx, res.states[res.start_depth], _policy(s, H_plus=0.05)) == 0.05 * 0.99
+        released += certificate.mode == "R1"
+    assert released
 
 
 def test_steps_below_the_numerical_resolution_are_not_executed():

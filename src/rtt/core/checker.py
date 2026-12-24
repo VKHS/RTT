@@ -62,9 +62,6 @@ class Checker:
         self.absW64 = self.W64.abs()
         self.A64 = self.inc.A_eff(torch.float64)
         self.b64 = self.inc.b_eff(torch.float64)
-        self.Wh_abs = self.inc.head.weight.detach().to(torch.float64).abs().t()   # d x C
-        self.bh_abs = self.inc.head.bias.detach().to(torch.float64).abs()
-        self.temp = float(self.inc.temperature.item())
         # Gamma_Delta recomputed here from the effective class vectors (pairwise differences,
         # no Gram cancellation); the registry value is only accepted if it is not smaller
         diffs = self.A64.t().unsqueeze(1) - self.A64.t().unsqueeze(0)          # C x C x d
@@ -139,10 +136,7 @@ class Checker:
 
     def _logit_err(self, Habs_rows):
         """max_c |fl32(z_ic) - z_ic| for float32 logits of states with |H| <= Habs."""
-        g = _api.gamma_m(self.d + 2, _api.EPS32)
-        mag = Habs_rows @ self.Wh_abs + self.bh_abs.unsqueeze(0)
-        err = (g * mag + _api.EPS32 * mag) / self.temp
-        return self.rounding.up(err.max(1).values)
+        return self.rounding.up(_api.logit_error(self.inc, Habs_rows).max(1).values)
 
     # ------------------------------------------------------------------
     def certify_once(self, ctx: _api.CallContext, res: _api.ExecResult, spec: _api.PolicySpec, rank: int) -> CertResult:

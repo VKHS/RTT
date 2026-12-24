@@ -59,7 +59,7 @@ def _active_sets(q, p_ref):
     return ratios, qs, rs, A, B
 
 
-def _budgets_at_log_multiplier(log1p_lambda: float, ratios, A, B, caps, positive):
+def _budgets_at_log_multiplier(log1p_lambda: float, thresholds, caps, positive):
     """Argmax_h [G_i(h) - lambda*h] for each row, with its cap.
 
     With floor-active prefix masses A=sum(pr), B=sum(q), the active threshold is
@@ -67,17 +67,31 @@ def _budgets_at_log_multiplier(log1p_lambda: float, ratios, A, B, caps, positive
     Working in log(1+lambda) avoids overflowing lambda or q/pr.
     """
     t = float(log1p_lambda)
-    inv = math.exp(-t)
-    scaled_numerator = -math.expm1(-t) + inv * B
-    log_numerator = torch.log(scaled_numerator)
-    log_A = torch.log(A)
-    log_theta = log_numerator - log_A + t
-    next_ratio = torch.cat([ratios[:, 1:], torch.full_like(ratios[:, :1], float("inf"))], 1)
-    # The first prefix satisfying the upper threshold automatically satisfies
-    # its lower threshold: adding a class occurs only after the previous prefix
-    # threshold exceeds that class's ratio. This also handles tied ratios.
-    active = (log_theta <= next_ratio).to(torch.int64).argmax(1)
-    h = (log_A - log_numerator).gather(1, active[:, None]).squeeze(1)
+    inv, rest = math.exp(-t), -math.expm1(-t)
+    log_A, B, next_ratio = thresholds
+    n, classes = B.shape
+
+    def minus_h(k=None):
+        """log(numerator) - log(A), for prefix k of each row or for all prefixes."""
+        a, b = (log_A, B) if k is None else (log_A.gather(1, k), B.gather(1, k))
+        return torch.log(rest + inv * b) - a
+
+    # The first prefix satisfying the upper threshold automatically satisfies its lower
+    # threshold: adding a class occurs only after the previous prefix threshold exceeds that
+    # class's ratio. This also handles tied ratios. lambda + B_k - r_{k+1} A_k never increases
+    # with k, so every later prefix satisfies the condition too and bisection finds the first.
+    if classes <= 64 or B.numel() <= 100_000:          # small enough that looking at all of them is faster
+        every = minus_h()
+        h = -every.gather(1, (every + t <= next_ratio).to(torch.int64).argmax(1, keepdim=True)).squeeze(1)
+    else:
+        first = torch.zeros((n, 1), dtype=torch.int64, device=B.device)
+        active = torch.full_like(first, classes - 1)
+        for _ in range((classes - 1).bit_length()):
+            middle = (first + active) // 2
+            holds = minus_h(middle) + t <= next_ratio.gather(1, middle)
+            first = torch.where(holds, first, torch.minimum(middle + 1, active))
+            active = torch.where(holds, middle, active)
+        h = -minus_h(active).squeeze(1)
     h = torch.minimum(torch.clamp(h, min=0.0), caps)
     return torch.where(positive, h, torch.zeros_like(h))
 
@@ -184,9 +198,11 @@ def continuous_floor_frontier(
     else:
         lower, t = 0.0, upper
         h = torch.zeros_like(caps)  # feasible multiplier upper endpoint
+        next_ratio = torch.cat([ratios[:, 1:], torch.full_like(ratios[:, :1], float("inf"))], 1)
+        thresholds = torch.log(A), B, next_ratio
         for iterations in range(1, max_iterations + 1):
             middle = 0.5 * (lower + t)
-            proposal = _budgets_at_log_multiplier(middle, ratios, A, B, caps, positive)
+            proposal = _budgets_at_log_multiplier(middle, thresholds, caps, positive)
             spend = float(w @ proposal)
             if spend > H_plus:
                 lower = middle

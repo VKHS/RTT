@@ -115,6 +115,7 @@ class FrontierProposal(nn.Module):
     """
     M = 2
     name = "frontier"
+    raw_share = 0.5          # both candidates aim at the same posterior; without a gate the update is their average
 
     def __init__(self, inc, cfg: _api.RTTConfig, seed: int = 0):
         super().__init__()

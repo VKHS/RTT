@@ -22,7 +22,8 @@ True
 True
 
 :func:`audit` turns the measured losses of independent calls into a regression-rate
-bound and a lower bound on the mean gain.
+bound and a lower bound on the mean gain. :class:`Monitor` watches a running service
+and raises an alarm when calls get worse more often than you accept.
 
 This is the output-space rule of the paper (Proposition 1(iv) and Theorem 2(i)).
 It needs both predictions. The engine in ``rtt.core`` applies the same budgets
@@ -39,7 +40,7 @@ import torch
 
 from .frontier import continuous_floor_frontier
 
-__all__ = ["Audit", "Served", "audit", "floor", "serve"]
+__all__ = ["Audit", "Monitor", "Served", "audit", "floor", "serve"]
 _TINY = 1e-300
 
 
@@ -88,9 +89,10 @@ def _valid(p: torch.Tensor) -> bool:
 
 
 def _like(p: torch.Tensor, template):
+    """``p`` in the type of the caller's arrays; half precision is too coarse for a floor and becomes float32."""
     if isinstance(template, torch.Tensor):
-        dtype = template.dtype if template.dtype.is_floating_point else torch.float64
-        return p.to(device=template.device, dtype=dtype)
+        single = template.dtype.is_floating_point and template.dtype != torch.float64
+        return p.to(device=template.device, dtype=torch.float32 if single else torch.float64)
     return p.cpu().numpy()
 
 
@@ -145,14 +147,17 @@ def serve(reference, update, *, call_budget: float = 0.05, row_budget: float = 1
 
     if not _valid(p_new):
         return fall_back("the update is not a finite, normalised distribution")
-    # Rounding the output to the caller's type moves each log-probability by up to half an ulp.
-    single = isinstance(reference, torch.Tensor) and reference.dtype not in (torch.float64, torch.int64, torch.int32)
-    margin = 2 * torch.finfo(reference.dtype).eps if single else 1e-12
+    # Two small amounts are set aside: rounding the output to the caller's type moves each log-probability
+    # by up to half an ulp, and rows of the reference may sum to slightly more than one.
+    today = _like(p_ref, reference)                             # what the current model serves in that type
+    single = isinstance(today, torch.Tensor) and today.dtype == torch.float32
+    safe = p_ref.clamp_min(_TINY)
+    mass = safe.sum(1, keepdim=True)
+    margin = (2 * torch.finfo(torch.float32).eps if single else 1e-12) + max(0.0, math.log(float(mass.max())))
     if call_budget <= 2 * margin or row_budget <= 2 * margin:
         return fall_back("no budget to spend")
-    safe = p_ref.clamp_min(_TINY)
     try:
-        h, probs, _, _ = continuous_floor_frontier(p_new, safe / safe.sum(1, keepdim=True), w,
+        h, probs, _, _ = continuous_floor_frontier(p_new / p_new.sum(1, keepdim=True), safe / mass, w,
                                                    call_budget * (1 - 1e-9) - margin, row_budget - margin)
     except (FloatingPointError, ValueError) as error:
         return fall_back(f"allocation failed: {error}")
@@ -160,7 +165,7 @@ def serve(reference, update, *, call_budget: float = 0.05, row_budget: float = 1
     probs = torch.where(p_ref < 1e-30, torch.maximum(probs, p_ref), probs)
     # Release only what a separate computation of the damage confirms.
     out = _like(probs, reference)
-    damage = _row_damage(p_ref, torch.as_tensor(out, dtype=torch.float64, device=p_ref.device))
+    damage = _row_damage(*(torch.as_tensor(p, dtype=torch.float64, device=p_ref.device) for p in (today, out)))
     total = float(w @ damage)
     if not (math.isfinite(total) and total <= call_budget and float(damage.max()) <= row_budget):
         return fall_back("the served output did not pass the budget check")
@@ -185,3 +190,57 @@ def audit(reference_loss, served_loss, *, call_budget: float, tolerance: float, 
     regressions = int((change > tolerance).sum())
     return Audit(len(change), regressions, clopper_pearson_upper(regressions, len(change), level),
                  float(-change.mean()), float(-betting_ucb(change, call_budget, level)), level)
+
+
+class Monitor:
+    """Alarm for a running service: do calls get worse more often than ``rate``?
+
+    Report both losses of a call when its labels arrive. A call counts as a regression when
+    its loss rose by more than ``tolerance``. As long as each call, given everything before
+    it, regresses with probability at most ``rate``, the chance of ever raising an alarm is
+    at most ``level``, for a stream of any length and with dependent calls.
+
+    >>> watch = Monitor(rate=0.05, tolerance=0.002, level=0.01)
+    >>> any(watch.update(1.0, 0.9) for _ in range(500))          # 500 calls that improve
+    False
+    >>> next(n for n in range(1, 100) if watch.update(1.0, 1.1))  # from here on every call gets worse
+    7
+
+    The evidence is a mixture of likelihood ratios over the rate after the change and over
+    the call at which the change happened, a nonnegative supermartingale with mean one under
+    the agreed rate. The alarm is raised when it reaches ``1 / level`` (Ville's inequality).
+    """
+
+    def __init__(self, *, rate: float = 0.05, tolerance: float = 0.0, level: float = 0.05):
+        if not (0 < rate < 1 and 0 < level < 1 and math.isfinite(tolerance)):
+            raise ValueError("rate and level must lie between 0 and 1, and the tolerance must be finite")
+        self.rate, self.tolerance, self.level = float(rate), float(tolerance), float(level)
+        self.calls = self.regressions = 0
+        self.alarm_at: int | None = None                                    # number of the call that raised it
+        after = rate + (1 - rate) * np.array([0.05, 0.1, 0.2, 0.4, 0.8])    # rates to be detected
+        self._ratio = {True: after / rate, False: (1 - after) / (1 - rate)}
+        self._started = np.zeros(len(after))
+
+    @property
+    def evidence(self) -> float:
+        """Factor by which the calls speak against the agreed rate; one before the first call."""
+        return float(self._started.mean()) + 1.0 / (self.calls + 1)
+
+    def update(self, reference_loss: float, served_loss: float) -> bool:
+        """Report the mean loss of one call under both models. True from the alarm on."""
+        change = float(served_loss) - float(reference_loss)
+        if not math.isfinite(change):
+            raise ValueError("a missing or failed call cannot be left out")
+        worse = change > self.tolerance
+        self.calls += 1
+        self.regressions += worse
+        # A change may start at call t with prior weight 1 / (t (t + 1)).
+        # The cap keeps a long run of bad calls finite; lowering the evidence never causes a false alarm.
+        self._started = np.minimum((self._started + 1.0 / (self.calls * (self.calls + 1))) * self._ratio[worse], 1e200)
+        if self.alarm_at is None and self.evidence >= 1.0 / self.level:
+            self.alarm_at = self.calls
+        return self.alarm_at is not None
+
+    def __repr__(self) -> str:
+        state = f"alarm at call {self.alarm_at}" if self.alarm_at else "no alarm"
+        return f"Monitor({state}, {self.regressions} regressions in {self.calls} calls, evidence {self.evidence:.3g})"

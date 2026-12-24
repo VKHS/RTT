@@ -118,3 +118,34 @@ def test_infeasible_approximate_output_is_rejected(rtt, monkeypatch):
     result = rtt.solve_block_program(_program(), rtt.RTTConfig())
     assert bool((result.t == 0).all()) and result.charge == 0.0
     assert result.status.startswith("zero_invalid_solver_result")
+
+
+@pytest.mark.parametrize("branch", ["cplus", "env", "gauge"])
+def test_joint_line_search_reaches_the_optimum_of_the_plain_one(monkeypatch, branch):
+    """The step sizes of a line search are evaluated together; the optimum must not depend on that."""
+    from rtt.core import api as R, solver
+    rng = np.random.default_rng(31)
+    plain = solver.barrier_solve
+    moved = 0
+    for _ in range(12):
+        n, classes, blocks = 48, 5, [(0, 2), (2, 4), (4, 6)]
+        z = torch.tensor(rng.normal(size=(n, classes)))
+        U = torch.tensor(rng.normal(size=(n, classes, 6)) * 0.3)
+        member = rng.integers(0, 3, n)
+        for k, (start, stop) in enumerate(blocks):
+            U[member != k, :, start:stop] = 0.0
+        square = lambda scale: (lambda a: scale * a @ a.T)(rng.normal(size=(6, 6)))
+        last = branch == "cplus"
+        prob = dict(nv=6, blocks=blocks, caps=[1.0, 1.0, 1.0], a_t=rng.normal(-0.02, 0.03, 6), S_t=square(1e-5),
+                    Q_t=square(1e-3), kappa=1.5, branch=branch, B=0.02, last=last, omega=0.9, Qr=square(1e-4),
+                    Qe=square(1e-3), gauge=[np.abs(rng.normal(size=(9, 2))) for _ in blocks],
+                    heavy=R.HeavyTerms(U, torch.full((n,), 1.0 / n), p=torch.softmax(z, 1), z=z if last else None))
+        joint = R.solve_block_program(prob, R.RTTConfig())
+        with monkeypatch.context() as patch:
+            patch.setattr(solver, "barrier_solve", lambda *a, line=None, **k: plain(*a, **k))
+            alone = R.solve_block_program(prob, R.RTTConfig())
+        assert joint.f == pytest.approx(alone.f, abs=1e-9) and joint.charge == pytest.approx(alone.charge, abs=1e-6)
+        np.testing.assert_allclose(joint.t, alone.t, atol=2e-4)
+        assert joint.charge <= 0.02 * (1 + 1e-12)
+        moved += joint.f < 0
+    assert moved >= 6

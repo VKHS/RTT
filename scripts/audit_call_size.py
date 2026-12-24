@@ -6,8 +6,12 @@
 
 Small calls are noisy: the same update that helps a call of 512 rows can hurt a call of 64.
 Every policy is taken from the suite as it is, calibrated at its registered call size, and
-evaluated on fresh calls from the final-audit papers. The correctors are included at smaller
-budgets as well; at one tolerance (H+ = zeta) a regression is impossible by construction.
+evaluated on fresh calls from the final-audit papers:
+
+* RTT and the one-pass corrector at the registered budget, and the corrector at smaller ones;
+* RTT and the corrector at one tolerance (H+ = zeta), where a regression is impossible;
+* the ungated update and two fine-tuned copies of the incumbent, each alone and inside
+  ``rtt.guard`` with the registered budgets (one more model run).
 
 Writes SUITE/097_CALL_SIZE/records.jsonl.gz and call_size.csv.
 """
@@ -36,12 +40,16 @@ def evaluate(arguments: list[str], size: int, first: int, last: int) -> list[dic
     args = rtt.build_parser().parse_args(arguments)
     suite = rtt.Suite(args.suite)
     cfg, _ = suite.config()
-    loaded = rtt.load_system(suite, args, cfg, torch.device("cpu"), "native", need_models=("correctors",))
+    loaded = rtt.load_system(suite, args, cfg, torch.device("cpu"), "native", need_models=("correctors", "ft"))
     registered, _ = rtt.registered_policy(suite, cfg)
     corrector = {"corrector": cfg.primary_corrector, "H_row": cfg.H_row}
     policies = [rtt.PolicyDef("rtt_registered", "rtt", registered),
                 rtt.PolicyDef("rtt_H1z", "rtt", dataclasses.replace(registered, name="rtt_H1z", H_plus=cfg.zeta)),
                 rtt.PolicyDef("raw", "raw", rtt.PolicySpec(name="raw", kind="raw", certify=False))]
+    tuned = [name for name in ("ft_same_labels", "ft_pct") if name in loaded.models.get("ft", {})]
+    policies += [rtt.PolicyDef(name, "ft", None, {"variant": name}) for name in tuned]
+    policies += [rtt.PolicyDef(f"guard_{name}", "guard", None,
+                               {"update": name, "H_plus": registered.H_plus, "H_row": cfg.H_row}) for name in ["raw", *tuned]]
     budgets = {"H1z": cfg.zeta, "H5z": 5 * cfg.zeta, "H10z": 10 * cfg.zeta, "registered": registered.H_plus}
     policies += [rtt.PolicyDef(f"corrector_{name}", "corrector", None, {**corrector, "H_plus": budget})
                  for name, budget in budgets.items()]

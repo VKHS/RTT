@@ -88,3 +88,77 @@ def test_audit_reproduces_the_paper_bound_for_twelve_regressions():
 
 def test_documented_example_runs():
     assert doctest.testmod(guard).failed == 0
+
+
+def test_large_vocabulary_in_single_precision_is_not_rejected():
+    """Rows of 20,000 float32 probabilities do not sum to exactly one."""
+    g = torch.Generator().manual_seed(2)
+    today = torch.softmax(3 * torch.randn(8, 20000, generator=g), 1)
+    update = torch.softmax(torch.log(today) + torch.randn(8, 20000, generator=g), 1)
+    today = today * (1 + 5e-5)
+    result = guard.serve(today, update, call_budget=0.05, row_budget=0.5)
+    assert not result.fallback and 0.04 < result.worst_case_loss_increase <= 0.05
+    assert bool((result.probs.double() >= math.exp(-0.5) * today.double() * (1 - 1e-6)).all())
+
+
+@pytest.mark.parametrize("dtype", [torch.float32, torch.bfloat16, torch.float16])
+def test_logits_with_vanishing_classes_are_served_in_single_precision(dtype):
+    """Many classes underflow in the output type, for today's model as well."""
+    g = torch.Generator().manual_seed(3)
+    today = (60 * torch.randn(16, 500, generator=g)).to(dtype)
+    update = (today.float() + 3 * torch.randn(16, 500, generator=g)).to(dtype)
+    result = guard.serve(today, update, call_budget=0.05, row_budget=0.5, logits=True)
+    assert not result.fallback and result.probs.dtype == torch.float32
+    before = torch.softmax(today.double(), 1).float().double()
+    assert bool((result.probs.double() >= math.exp(-0.5) * before * (1 - 1e-6)).all())
+    assert float(result.probs.sum(1).sub(1).abs().max()) < 1e-5
+
+
+def test_monitor_evidence_is_fair_at_the_agreed_rate():
+    """At the agreed rate the expected evidence after one more call equals the evidence before it."""
+    rng = np.random.default_rng(5)
+    for _ in range(200):
+        rate = float(rng.uniform(0.005, 0.5))
+        history = rng.random(int(rng.integers(0, 60))) < rng.uniform(0, 1)
+        after = []
+        for worse in (False, True):
+            watch = guard.Monitor(rate=rate, level=0.01)
+            for past in history:
+                watch.update(0.0, float(past))
+            before = watch.evidence
+            watch.update(0.0, float(worse))
+            after.append(watch.evidence)
+        assert (1 - rate) * after[0] + rate * after[1] == pytest.approx(before, rel=1e-12)
+        assert after[1] >= after[0]                    # so a lower rate can only shrink the expected evidence
+
+
+def test_monitor_finds_a_late_change_and_stays_quiet_before_it():
+    rng = np.random.default_rng(6)
+    delays = []
+    for _ in range(40):
+        watch = guard.Monitor(rate=0.05, tolerance=0.002, level=0.01)
+        assert not any(watch.update(1.0, 1.0 + 0.01 * worse) for worse in rng.random(300) < 0.01)
+        while not watch.update(1.0, 1.0 + 0.01 * (rng.random() < 0.6)):
+            pass
+        delays.append(watch.alarm_at - 300)
+        assert watch.update(1.0, 0.5) and watch.alarm_at == 300 + delays[-1]          # the alarm stays on
+    assert np.median(delays) <= 20
+
+
+def test_monitor_ignores_changes_inside_the_tolerance_and_rejects_missing_losses():
+    watch = guard.Monitor(rate=0.05, tolerance=0.1, level=0.05)
+    assert not any(watch.update(1.0, 1.05) for _ in range(200)) and watch.regressions == 0
+    for value in (math.nan, math.inf):
+        with pytest.raises(ValueError):
+            watch.update(1.0, value)
+    assert watch.calls == 200 and "no alarm" in repr(watch)
+    with pytest.raises(ValueError):
+        guard.Monitor(rate=0.0)
+
+
+def test_monitor_evidence_stays_finite_when_a_service_stays_broken():
+    watch = guard.Monitor(rate=0.01, level=0.01)
+    with np.errstate(over="raise"):
+        for _ in range(5000):
+            watch.update(1.0, 2.0)
+    assert math.isfinite(watch.evidence) and watch.alarm_at < 10
