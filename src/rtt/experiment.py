@@ -12,9 +12,9 @@ import time
 import numpy as np
 import torch
 
-from .adaptation import (AdaptationModules, ReferenceTailEngine, coefficient_geometry,
-                         joint_score, role_ids, true_tail_gradient)
+from .adaptation import AdaptationModules, ReferenceTailEngine, coefficient_geometry, true_tail_gradient
 from .batching import BatchFactory, synthetic_bundle
+from .core.calibration import cone_score
 from .datasets import load_dataset
 from .frontier import continuous_floor_frontier
 from .losses import floor_damage, log_probabilities, supervised_loss, task_metrics, unit_weights
@@ -193,17 +193,13 @@ class Experiment:
                     batch = self.factory.sample(self.protocol["pools"]["calibration"], settings["query_size"],
                                                 seed_for(settings["seed"], "calibration", member["name"], depth, index))
                     state, context = engine.serve(batch.unlabeled(), radii, budget=member["budget"], stop_before=depth)
-                    module = self.modules.depths[str(depth)]
-                    with torch.no_grad():
-                        exported = context.get("rtt_exported_states", {}).get(depth)
-                        candidates = module.candidates(state, context, self.config["adaptation"]["row_trim"], exported)
-                        field, variance = module.estimate(state, candidates, batch.units)
-                        roles = role_ids(state, context, self.config["adaptation"]["roles"])
-                        estimated, covariance, _ = coefficient_geometry(candidates, field, variance, roles, self.config["adaptation"]["roles"])
+                    candidates, field, variance, role = engine.slope_inputs(batch, state, depth, context)
                     gradient = true_tail_gradient(self.model, batch, state, depth + 1, context)
                     with torch.no_grad():
-                        actual, _, _ = coefficient_geometry(candidates, gradient, variance, roles, self.config["adaptation"]["roles"])
-                        score = joint_score(actual - estimated, covariance)
+                        roles = self.config["adaptation"]["roles"]
+                        estimated, covariance, _ = coefficient_geometry(candidates, field, variance, role, roles)
+                        actual, _, _ = coefficient_geometry(candidates, gradient, variance, role, roles)
+                        score = cone_score((actual - estimated).cpu().numpy(), covariance.cpu().numpy())
                     scores.append(score)
                     progress("calibration", len(scores), settings["calibration_calls"], member=member["name"], depth=depth)
                     if len(scores) % 8 == 0:
@@ -235,19 +231,25 @@ class Experiment:
         row = calibration["members"][name]
         return {"name": name, "budget": row["budget"], "radii": {int(k): float(v) for k, v in row["radii"].items()}}
 
-    def _corrector(self, batch, result, budget):
+    def _call_items(self, pool, index):
+        """The items one call may draw from: the pool, or one of its graphs or domains in turn."""
+        items, domains = np.asarray(self.protocol["pools"][pool]), self.bundle.metadata.get("domains")
+        if not self.config["protocol"]["calls_within_domain"] or domains is None:
+            return items, None
+        domains = np.asarray(domains)[items]
+        names = sorted(set(domains.tolist()))
+        name = names[index % len(names)]
+        return items[domains == name], name
+
+    def _corrector(self, batch, budget):
         with Timer(self.device) as timer, torch.no_grad():
             # Charge a complete reference pass to the corrector, independently
             # of the paired RTT evaluation's cached reference output.
-            context = dict(batch.context)
-            state = self.model.encode(batch.x, context)
-            for depth in range(self.model.T):
-                state = self.model.transition(state, depth, context)
-            reference = batch.select(self.model.logits(state, context))
-            embedding = batch.select(self.model.embedding(state, context))
-            q_logits = reference + self.modules.corrector(embedding)
+            engine = ReferenceTailEngine(self.model, self.modules, self.config["adaptation"])
+            unmodified = engine.reference(batch)
+            reference = unmodified.logits
             p = log_probabilities(reference, batch.multilabel).exp().cpu().numpy()
-            q = log_probabilities(q_logits, batch.multilabel).exp().cpu().numpy()
+            q = unmodified.posterior.cpu().numpy()
             shape = p.shape
             p = np.maximum(p.reshape(-1, shape[-1]), 1e-300)
             p /= p.sum(1, keepdims=True)
@@ -265,14 +267,25 @@ class Experiment:
             fallback = not bool(torch.isfinite(logits).all()) or float(damage) > budget or bool((row[batch.mask] > self.config["adaptation"]["H_row"]).any())
             if fallback:
                 logits = reference.clone()
-        return logits, {"latency_seconds": timer.seconds, "fallback": fallback, "frontier": metadata}
+        with torch.no_grad():
+            unlimited = self.modules.posterior_logits(unmodified.embedding, reference)
+        return logits, unlimited, {"latency_seconds": timer.seconds, "fallback": fallback, "frontier": metadata}
+
+    def _outcome(self, batch, reference, reference_loss, logits):
+        """What the labels and the worst labels say about one served prediction."""
+        loss = float(supervised_loss(logits, batch.labels, batch.multilabel, batch.mask))
+        damage, rows, _, _ = floor_damage(reference, logits, batch.mask, batch.multilabel)
+        return {"gain": reference_loss - loss, "loss": loss, "call_damage_bound": float(damage),
+                "row_damage_max": float(rows[batch.mask].max()),
+                "metrics": task_metrics(batch.labels.cpu().numpy(), logits.cpu().numpy(), multilabel=batch.multilabel)}
 
     def evaluate_call(self, phase, index, member, *, pool=None, corrector=False):
         settings = self.config["protocol"]
         pool = pool or ("selection" if phase == "selection" else "audit")
         call_id = f"{self.bundle.name}:{phase}:{pool}:{index:08d}"
         seed = seed_for(settings["seed"], phase, pool, index)
-        batch = self.factory.sample(self.protocol["pools"][pool], settings["query_size"], seed)
+        items, domain = self._call_items(pool, index)
+        batch = self.factory.sample(items, settings["query_size"], seed)
         engine = ReferenceTailEngine(self.model, self.modules, self.config["adaptation"])
         result = engine.serve(batch.unlabeled(), member["radii"], budget=member["budget"])
         with torch.no_grad():
@@ -282,6 +295,7 @@ class Experiment:
         metrics = task_metrics(batch.labels.cpu().numpy(), result.logits.cpu().numpy(), multilabel=batch.multilabel)
         metric = primary_metric(self.bundle)
         record = {"call_id": call_id, "phase": phase, "status": "OK", "member": member["name"],
+                  **({"domain": domain} if domain else {}),
                   "query_items": len(batch.item_ids), "task_units": batch.units,
                   "gain": reference_loss - loss, "down": loss - reference_loss,
                   "reference_loss": reference_loss, "loss": loss,
@@ -289,11 +303,13 @@ class Experiment:
                   "primary_metric_served": metrics.get(metric), "metrics": metrics,
                   "reference_metrics": reference_metrics, **result.report}
         if corrector:
-            corrected, correction = self._corrector(batch, result, member["budget"])
-            corrected_loss = float(supervised_loss(corrected, batch.labels, batch.multilabel, batch.mask))
-            record["corrector"] = {"gain": reference_loss - corrected_loss, "loss": corrected_loss,
-                                    "metrics": task_metrics(batch.labels.cpu().numpy(), corrected.cpu().numpy(), multilabel=batch.multilabel),
-                                    **correction}
+            # Without a selected member the comparison still uses the registered budget.
+            corrected, unlimited, correction = self._corrector(batch, member["budget"] or self.config["adaptation"]["H_plus"])
+            record["corrector"] = {**self._outcome(batch, result.reference_logits, reference_loss, corrected), **correction}
+            record["posterior"] = self._outcome(batch, result.reference_logits, reference_loss, unlimited)
+            with Timer(self.device) as plain, torch.no_grad():
+                self.model(batch.x, dict(batch.context))
+            record["incumbent_latency_seconds"] = plain.seconds
         return record
 
     def select(self):
@@ -384,6 +400,9 @@ class Experiment:
                         "corrector_mean_gain": float(np.mean([row["corrector"]["gain"] for row in records])),
                         "corrector_capacity": self.modules.capacity,
                         "measurement_scope": "independent sampled episodes; task metrics are means of per-episode metrics, not official-test population metrics"})
+        if any("domain" in row for row in records):
+            summary["domains"] = {name: self._domain_summary([row for row in records if row["domain"] == name])
+                                  for name in sorted({row["domain"] for row in records})}
         summary["statistical_release"] = bool(summary["status"] == "COMPLETE" and summary["selection"]["selected"] is not None
                                               and summary["u"] is not None and summary["u"] <= self.config["protocol"]["p_star"]
                                               and summary["betting_lb"] is not None and summary["betting_lb"] > self.config["protocol"]["minimum_gain"])
@@ -407,6 +426,13 @@ class Experiment:
                  "Numerical checks are research evidence, not a formal floating-point enclosure proof.", ""]
         (self.directory / "REPORT.md").write_text("\n".join(lines))
         return summary
+
+    def _domain_summary(self, rows):
+        zeta, summary = self.config["protocol"]["zeta"], summarize_records(rows, self.config)
+        return {**{key: summary[key] for key in ("n", "mean_gain", "N_zeta", "u")},
+                "largest_call_damage_bound": max(row["call_damage_bound"] for row in rows),
+                "corrector_mean_gain": float(np.mean([row["corrector"]["gain"] for row in rows])),
+                "corrector_N_zeta": sum(-row["corrector"]["gain"] > zeta for row in rows)}
 
     def predict(self, output, *, pool="audit", index=0, member_name=None):
         engine = self.load()

@@ -133,6 +133,11 @@ class ReferenceModel(nn.Module):
     def transition(self, state: Tensor, depth: int, context: Context) -> Tensor:
         raise NotImplementedError
 
+    @property
+    def readout(self) -> nn.Linear:
+        """The affine map from embeddings to logits, before the temperature."""
+        return self.head
+
     def embedding(self, state: Tensor, context: Context) -> Tensor:
         return state
 
@@ -627,6 +632,10 @@ class ResNet50Reference(ReferenceModel):
 
     def embedding(self, state: Tensor, context: Context) -> Tensor:
         return self.backbone.avgpool(state).flatten(1)
+
+    @property
+    def readout(self) -> nn.Linear:
+        return self.backbone.fc
 
     def logits(self, state: Tensor, context: Context) -> Tensor:
         return self.backbone.fc(self.embedding(state, context)) / self.temperature

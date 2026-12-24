@@ -36,6 +36,8 @@ ENGB/musae_ENGB_edges.csv
 
 The target CSV uses `new_id` and `mature`; JSON features and edge endpoints retain those node IDs. Feature indices have one shared meaning across languages. The source DE graph supplies fitting and validation; ENGB supplies target audit/reserved pools.
 
+The option `valid_domains` takes the validation split from other languages and leaves the whole source graph for training, for example `"valid_domains": ["ENGB"]` with ES, FR, PTBR, RU and TW as `target_domains`. With `"calls_within_domain": true` in the protocol every audit call is drawn from one language, and the report lists the languages separately.
+
 The loader reads your staged files; this profile does not download raw benchmark archives automatically.
 
 ## Local commands

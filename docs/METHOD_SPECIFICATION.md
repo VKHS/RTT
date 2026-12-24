@@ -4,7 +4,7 @@
 
 The primary source is the supplied manuscript **Reference-Tail Trust: Certified Probability Floors for Learned Updates Inside a Deployed Network**, including Algorithm 1 and Appendices A–H. The repository separates its native arxiv trajectory-tube implementation from an architecture-general backend named `exact_reference_tail`. This document specifies the latter. [NATIVE_ARXIV_METHOD.md](NATIVE_ARXIV_METHOD.md) gives the interval, window, solver and corruption-protocol details of the native implementation.
 
-The shared backend implements internal residual proposals, physical displacement geometry, learned field/covariance estimates, sequential calibration, probability-floor budgets, robust admission, and whole-call fallback. Its all-class prices and finite-step remainders are computed through the **actual frozen remaining model**. It therefore applies to the supplied graph, image, molecular, and tabular architectures at the cost of additional continuation evaluations. It is not an implementation of the paper's efficient interval continuation kernels for every architecture.
+The shared backend implements internal residual proposals, physical displacement geometry, slopes pulled back from a label posterior with a learned covariance, sequential calibration, probability-floor budgets, robust admission, and whole-call fallback. Its all-class prices and finite-step remainders are computed through the **actual frozen remaining model**. It therefore applies to the supplied graph, image, molecular, and tabular architectures at the cost of additional continuation evaluations. It is not an implementation of the paper's efficient interval continuation kernels for every architecture.
 
 All mathematical identities below describe real arithmetic. The executable uses the installed PyTorch primitives and float64 probability/geometry calculations, with explicit margins and independent output checks. Its machine-readable status is:
 
@@ -57,7 +57,9 @@ The full configurations specify dimensions, horizons, initialization and optiona
 
 ## 4. Candidate hull and physical uncertainty
 
-Each open depth has a learned 16-vector bank by default, a state-conditioned bank mixture, and a signed one-hop proposal. Image proposals may use spatial neighbors; independent tabular rows have no invented graph. For each state row, two candidate displacement vectors are norm-trimmed and weighted by a learned node-weight head.
+With `proposal_kind: native`, each open depth has a learned 16-vector bank by default, a state-conditioned bank mixture, and a signed one-hop proposal. Image proposals may use spatial neighbors; independent tabular rows have no invented graph. For each state row, two candidate displacement vectors are norm-trimmed and weighted by a learned node-weight head.
+
+With `proposal_kind: frontier`, the last depth has two other candidates. Theorem 2(i) gives the best prediction inside a budget in closed form (`continuous_floor_frontier`), here for 40% and 100% of what remains of the call budget. The readout is affine in a pooled state, so the smallest state change that produces this prediction is the solution of a linear system. It exists for every architecture of Section 3: the state itself is read out for nodes and table rows, its mean over atoms or pixels for molecules and images. The measured study over six architectures uses these candidates.
 
 Candidate-dependent features are support values at fixed probes and their negatives:
 
@@ -65,7 +67,15 @@ Candidate-dependent features are support values at fixed probes and their negati
 s_{ij}=\max\{0,\max_m\langle u_j,d_i^{(m)}\rangle\}.
 \]
 
-The features depend on the post-trim candidate hull. The shared backend assigns rows to fixed structural roles by row or graph identity modulo the configured role count. This differs from the native arxiv confidence/query role rule and is recorded as an implementation choice.
+The features depend on the post-trim candidate hull. Rows are assigned to roles by the confidence of the reference, in equal parts of the scored items; rows that are not scored form as many roles of their own. Atoms follow their molecule. The rule reads no label.
+
+A posterior head reads label probabilities `q` off the embedding of the finished reference pass. The estimated slope field at depth `l` is the gradient of the loss that is expected under `q`, pulled back through the frozen remaining network:
+
+\[
+\hat g=\nabla_{H}\sum_i w_i\sum_y q_{iy}\,\bigl(-\log p_{iy}(\mathrm{tail}_{l+1}(H))\bigr)\Big|_{H=\bar H_{l+1}}.
+\]
+
+It costs one forward and one backward pass of the tail and equals the true gradient when `q` puts all its mass on the labels (`expected_tail_gradient`, `true_tail_gradient`). The one-pass corrector serves the same `q` inside the same budgets, so a comparison of the two concerns admission and not the quality of the prediction.
 
 For two candidates per role, coefficients satisfy `t_km >= 0` and `sum_m t_km <= coefficient_cap`. With the role-restricted candidate operator `D`, the physical step is `v = D t`. The code computes:
 
@@ -74,7 +84,7 @@ G=D^\top D,\qquad \hat a=D^\top\hat g,\qquad
 \hat\Sigma=D^\top\operatorname{diag}(\hat\sigma_i^2 I)D.
 \]
 
-`G` and the covariance are assembled as role blocks. There is one joint uncertainty penalty `kappa * sqrt(t^T Sigma t)`, not a sum of independently calibrated role penalties. The score uses the covariance eigenspace corresponding to nonzero physical directions. An error outside that represented subspace produces infinity; a genuinely zero physical span has score zero. Numerical rank tolerances are explicit in `joint_score`. They do not establish exact invariance of every finite optimizer iterate under arbitrary redundant reparameterization.
+`G` and the covariance are assembled as role blocks. There is one joint uncertainty penalty `kappa * sqrt(t^T Sigma t)`, not a sum of independently calibrated role penalties. Numerical rank tolerances do not establish exact invariance of every finite optimizer iterate under arbitrary redundant reparameterization.
 
 The direction generator approximately minimizes the convex surrogate
 
@@ -83,7 +93,7 @@ The direction generator approximately minimizes the convex surrogate
  +\frac{\rho_x}{2\omega}t^\top Gt
 \]
 
-using projected Adam-style updates. It keeps the best improving iterate. The result is marked `approximate_projected_surrogate`; global optimality is not claimed. An infinite calibration radius or a non-improving surrogate produces the zero step. Actual price and remainder checks follow this proposal solve.
+by projected gradient steps that start from the best vertex of the hull, which is optimal for known slopes. It keeps the best improving iterate. The result is marked `approximate_projected_surrogate`; global optimality is not claimed. An infinite calibration radius or a non-improving surrogate produces the zero step. Actual price and remainder checks follow this proposal solve.
 
 ## 5. Exact continuation price and finite remainder
 
@@ -156,9 +166,11 @@ All proposal preparation, trial-tail evaluations, JVP work, final checks, and th
 
 Incumbent fitting uses only its allocated training labels and early-stopping validation labels. Node references preserve full-graph context; other tasks use configured sampled batches. Preprocessing is fitted on the source training allocation. A separate permitted temperature allocation fits a scalar frozen temperature.
 
-For native proposals, a raw-proposal warm start minimizes terminal supervised loss. Admission heads are then fitted on states reached by the currently executed prefix with a provisional training radius. The field target is the supervised gradient of the **incumbent-only remaining tail** from that current state, not a reverse pass through the final fully adapted trajectory. Field error and a variance objective train the covariance estimate. A separate output corrector uses the same fitting-call generator and episode indices; its hidden width approximately matches admission-head parameter capacity, and actual counts are saved.
+The update is fitted in three stages on the fitting pool. For native proposals, a raw-proposal warm start minimizes terminal supervised loss. Then the posterior head minimizes the supervised loss of its own prediction. Finally the variance heads are fitted on the states that the executed policy visits with a provisional training radius; one trajectory trains the heads of all its open depths. Their target is the difference between the estimated slopes and the supervised gradient of the **incumbent-only remaining tail** from the current state, not a reverse pass through the final fully adapted trajectory. The objective is the Gaussian likelihood of the slope errors after summation over roles, because errors that rows share do not average out in these sums.
 
-This is staged fitting. The proposal/admission solver is not differentiated implicitly through its KKT system. Integer widths, different parameterizations and objectives prevent claiming that the corrector and RTT have identical optimization capacity.
+This is staged fitting. The proposal/admission solver is not differentiated implicitly through its KKT system.
+
+By default the update learns from the items that also trained the incumbent. `protocol.update_from_year` or `protocol.update_share` withholds items from the incumbent for it. The measured studies do so, because an incumbent makes few mistakes on its own training items.
 
 ImageNet-C uses an independent-call Tent proposal. It copies the frozen reference, resets optimizer state per call, updates only BatchNorm affine parameters in the last four bottleneck blocks using prediction entropy, and exports the resulting intermediate states. Running statistics and the original reference parameters remain unchanged. An exported state defines a candidate displacement relative to the current executed state; RTT still performs its own admission checks. The other candidate remains the signed spatial proposal. Tent uses no labels, and a continual Tent stream is a separate unimplemented sampling protocol.
 
@@ -167,8 +179,10 @@ ImageNet-C uses an independent-call Tent proposal. It copies the frozen referenc
 For each fixed budget member, process open depths from earliest to latest. Earlier radii are frozen. Fresh calls are generated for each depth, the current pre-action state is reached using that executed prefix, and the supervised physical slope error is computed offline:
 
 \[
-s_l=\sqrt{(a_l-\hat a_l)^\top\hat\Sigma_l^+(a_l-\hat a_l)}.
+s_l=\sup_{t\ge0}\frac{(a_l-\hat a_l)^\top t}{\sqrt{t^\top\hat\Sigma_l t}}.
 \]
+
+This is the smallest radius for which no admissible step has an underestimated slope. It is a nonnegative least-squares problem (`cone_score`, shared with the native engine) and never exceeds the Mahalanobis length of the error.
 
 With `n` scores and per-depth miscoverage `delta_cov / number_of_open_depths`, take the order statistic at
 
@@ -201,12 +215,15 @@ Episode audit metrics and whole-population metrics are separate outputs. Molecul
 | Raw data and portable validated arrays | `datasets/*.py`, `datasets/common.py` |
 | Task batches and unlabeled serving inputs | `batching.Batch`, `BatchFactory` |
 | Reference continuations | `models.build_model` and model subclasses |
-| Learned candidates and field/covariance | `adaptation.DepthAdapter`, `AdaptationModules` |
-| Physical geometry and calibration score | `coefficient_geometry`, `physical_step`, `joint_score` |
+| Learned candidates, node weights and slope variance | `adaptation.DepthAdapter`, `AdaptationModules` |
+| Candidates that reach the output frontier | `ReferenceTailEngine.frontier_candidates` |
+| Label posterior and its pulled-back slope | `AdaptationModules.posterior_logits`, `expected_tail_gradient` |
+| Roles | `confidence_roles` |
+| Physical geometry and calibration score | `coefficient_geometry`, `physical_step`, `core.calibration.cone_score` |
 | Approximate direction and actual admission | `projected_direction`, `ReferenceTailEngine._step` |
 | Endpoint check and whole-call fallback | `ReferenceTailEngine.serve` |
 | Reference-tail supervised target | `true_tail_gradient` |
-| Fitting | `training.train_incumbent`, `fit_proposal`, `fit_heads` |
+| Fitting | `training.train_incumbent`, `fit_proposal`, `fit_posterior`, `fit_heads` |
 | Independent Tent proposal | `tent.TentProposal` |
 | Masked losses, probability prices, AP/AUC/F1 | `losses.py` |
 | Pool rules and statistical summaries | `protocol.make_protocol`, `conformal_radius`, `summarize_records` |

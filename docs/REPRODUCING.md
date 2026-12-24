@@ -12,7 +12,7 @@ Installation, the two engines, the dataset profiles, the pipeline stages and the
 
 The second path makes the different architectures executable without applying tanh-specific bounds to unrelated networks. It performs additional reference-tail evaluations and **does not establish the native path's fast-execution claims**. Its non-image profiles use the loaded deployment graph/domain; they do not silently inherit the native arxiv corruption generator.
 
-Fitting uses proposal warm starts followed by admission-head fitting on executed-prefix trajectories, with an optional joint phase through the executed gate. Implicit differentiation through the paper's KKT system is not implemented. Numerical checks use floating-point computation and conservative margins; they are research checks, not a verified directed-rounding proof. The method documents identify the exact implemented calculations and the choices left unspecified by the manuscript, and [EVIDENCE.md](EVIDENCE.md) lists what has been measured with this code.
+Fitting uses proposal warm starts followed by admission-head fitting on executed-prefix trajectories, in the native engine with an optional joint phase through the executed gate. Implicit differentiation through the paper's KKT system is not implemented. Numerical checks use floating-point computation and conservative margins; they are research checks, not a verified directed-rounding proof. The method documents identify the exact implemented calculations and the choices left unspecified by the manuscript, and [EVIDENCE.md](EVIDENCE.md) lists what has been measured with this code.
 
 ## Dataset profiles
 
@@ -31,6 +31,8 @@ Every directory below contains its own `config.json`, `run.py`, `run.sh`, and `R
 | [acs_income](../experiments/acs_income/) | California-to-five-state tabular transfer | Residual tanh MLP | Accuracy |
 | [ogbg_molpcba](../experiments/ogbg_molpcba/) | Molecular graphs; 128 masked binary assays | Bond-aware GIN | Macro average precision |
 | [arxiv_cs2019](../experiments/arxiv_cs2019/) | Citation-node classification on a second temporal graph, small enough for a laptop; **measured results included** | Tanh diffusion, 32 steps | Accuracy |
+
+[arxiv_architectures](../experiments/arxiv_architectures/) runs one recipe on six frozen graph networks with one command; **measured results included**.
 
 Seven additional complete configurations live in the relevant `variants/` directories: arxiv APPNP, GraphSAGE-2 and GCN-3; molecular contractive diffusion, centered GIN, GIN with a virtual node, and a scaffold-group protocol requiring a real scaffold manifest. There are **18 full configurations**, each resolvable as `full`, `pilot`, or `smoke`.
 
@@ -85,6 +87,15 @@ python experiments/ogbn_arxiv/run.py run --profile pilot \
 ```
 
 `prepare` validates and fingerprints data and creates the label-role protocol. The example uses a separate preparation run because the pilot and full profiles have different frozen configurations. `pilot` uses real data with reduced fitting and audit counts; it is a resource and execution check. `full` uses the complete declared configuration and a 2,048-call final audit. Full reference-tail work can be expensive, especially for large graphs and image batches; inspect the pilot's memory, timings, inactive depths, and statistical decisions before the full run.
+
+**`--proposal frontier`** is the setting to try first on new data. It opens only the last depth and aims at the best prediction inside the budgets (Theorem 2), instead of learning a bank of steps at eight or more depths as the registered configurations do. On development papers of arXiv-CS-2019 with a frozen GraphSAGE it gained about as much as the one-pass corrector, around 60 × 10⁻³ nats per call, and the learned steps a fifth of that. One open depth also needs only nine calibration calls for a finite radius, eight depths need 79, so a pilot can already admit steps:
+
+```bash
+python experiments/ogbn_arxiv/run.py run --profile pilot --proposal frontier \
+  --data-root data/ogbn_arxiv --run-dir outputs/ogbn_arxiv/pilot_frontier --device cuda
+```
+
+If training data that the frozen network has not seen are available, let the update learn from them: `protocol.update_from_year` or `protocol.update_share` in the configuration.
 
 Use a new run directory after changing scientific settings. Relative dataset option paths and model checkpoint paths resolve against the selected data root; see the input contract for the exact fields.
 

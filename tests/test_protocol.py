@@ -80,6 +80,23 @@ def test_arxiv_uses_genuine_years_and_records_unused_cohort():
         make_protocol(bundle, config())
 
 
+def test_update_can_learn_from_items_that_the_incumbent_has_not_seen():
+    bundle = tabular()
+    pools = make_protocol(bundle, config(update_share=0.25))["pools"]
+    network = pools["inc_train"] + pools["inc_valid"]
+    assert len(pools["fit"]) == 12 and sorted(network + pools["fit"]) == bundle.splits["train"].tolist()
+    with pytest.raises(DatasetError, match="years"):
+        make_protocol(bundle, config(update_from_year=2016))
+    dated = tabular()
+    dated.year = np.where(np.arange(96) % 3 == 0, 2016, 2015)
+    pools = make_protocol(dated, config(update_from_year=2016))["pools"]
+    assert set(dated.year[pools["fit"]]) == {2016} and set(dated.year[pools["inc_train"] + pools["inc_valid"]]) == {2015}
+    assert len(pools["fit"]) == 16
+    for year in (2015, 2017):
+        with pytest.raises(DatasetError, match="one side"):
+            make_protocol(dated, config(update_from_year=year))
+
+
 def test_no_fabricated_years_and_no_silent_query_size_change():
     bundle = tabular()
     bundle.name, bundle.task = "ogbn_arxiv", "node"

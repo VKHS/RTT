@@ -65,3 +65,39 @@ def test_configuration_smoke_never_requests_pretrained_downloads():
     assert config["model"]["allow_download"] is False
     assert "weights" not in config["model"]
     assert config["dataset"]["download"] is False
+
+
+
+def test_calls_within_one_graph_are_reported_graph_by_graph(tmp_path):
+    from rtt.configuration import resolve_config
+    from rtt.experiment import Experiment
+    config = resolve_config(ROOT / "experiments/twitch/config.json", profile="smoke")
+    config["adaptation"].update(proposal_kind="frontier", open_first=2)
+    config["protocol"].update(calls_within_domain=True, update_share=0.4, audit_calls=6, member_multipliers=[25.0])
+    run = Experiment(config, tmp_path / "run")
+    run._load_data()
+    test = run.bundle.splits["test"]
+    names = np.full(run.bundle.n, "source", dtype=object)
+    names[test], names[test[::2]] = "first", "second"
+    run.bundle.metadata["domains"] = names.tolist()
+    for stage in (run.train, run.calibrate, run.select, run.audit):
+        stage()
+    summary = run.report()
+    assert summary["status"] == "COMPLETE" and {k: v["n"] for k, v in summary["domains"].items()} == {"first": 3, "second": 3}
+    pool = np.asarray(run.protocol["pools"]["audit"])
+    for index in range(6):
+        items, name = run._call_items("audit", index)
+        assert name == ("first", "second")[index % 2] and set(items) == set(pool[names[pool] == name])
+    assert not set(run.protocol["pools"]["fit"]) & set(run.protocol["pools"]["inc_train"])
+
+
+@pytest.mark.parametrize("dataset", ["elliptic", "acs_income", "ogbg_molpcba"])
+def test_every_task_can_use_the_frontier_candidates(dataset, tmp_path):
+    from rtt.configuration import resolve_config
+    path = ROOT / "experiments" / dataset / "config.json"
+    assert resolve_config(path, proposal="frontier")["adaptation"]["open_first"] == -1
+    run = tmp_path / dataset
+    assert main(["run", "--config", str(path), "--run-dir", str(run), "--profile", "smoke", "--threads", "1",
+                 "--proposal", "frontier"]) == 0
+    manifest = json.loads((run / "manifest.json").read_text())
+    assert manifest["configuration"]["adaptation"]["proposal_kind"] == "frontier"

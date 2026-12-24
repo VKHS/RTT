@@ -123,9 +123,9 @@ def _validate_pools(bundle, pools, groups):
             raise DatasetError(f"Protocol role {name} contains unknown labels")
     if assigned.max(initial=0) > 1:
         raise DatasetError("Protocol leaf roles overlap")
-    fitting = np.sort(np.concatenate((pools["inc_train"], pools["inc_valid"])))
-    if not np.array_equal(fitting, np.sort(pools["fit"])):
-        raise DatasetError("inc_train and inc_valid must exactly partition the fit parent pool")
+    network = np.sort(np.concatenate((pools["inc_train"], pools["inc_valid"])))
+    if not np.array_equal(network, np.sort(pools["fit"])) and len(np.intersect1d(network, pools["fit"])):
+        raise DatasetError("The update learns from all fitting items of the incumbent or from none of them")
     if groups is not None:
         _assert_group_isolation({name: pools[name] for name in LEAF_POOLS}, groups, "Group identity")
 
@@ -133,8 +133,10 @@ def _validate_pools(bundle, pools, groups):
 def make_protocol(bundle, config):
     """Build JSON-serializable data-role IDs from genuine dataset allocations.
 
-    ``fit`` intentionally contains ``inc_train`` and ``inc_valid``. All other
-    roles are disjoint leaves. No query size or timestamp is invented to make a
+    ``fit`` trains the update. It is the incumbent's own training allocation, the union
+    of ``inc_train`` and ``inc_valid``, unless items are withheld from the incumbent for
+    it: a random ``update_share`` of them, or those published from ``update_from_year`` on.
+    All other roles are disjoint leaves. No query size or timestamp is invented to make a
     small fixture look like a full experiment.
     """
     bundle.validate()
@@ -174,9 +176,22 @@ def make_protocol(bundle, config):
     if groups is not None:
         _assert_group_isolation(bundle.splits, groups, "Underlying identity")
     pools = {key: np.asarray([], dtype=np.int64) for key in POOL_NAMES}
-    pools["fit"] = np.sort(bundle.splits["train"])
+    network = pools["fit"] = np.sort(bundle.splits["train"])
+    share, first_year = float(settings.get("update_share", 0.0)), int(settings.get("update_from_year", 0))
+    if first_year:
+        if bundle.year is None or share:
+            raise DatasetError("update_from_year needs publication years and excludes update_share")
+        later = np.asarray(bundle.year)[network] >= first_year
+        network, pools["fit"] = network[~later], network[later]
+        if not len(network) or not len(pools["fit"]):
+            raise DatasetError(f"No training items on one side of {first_year}")
+    elif share:
+        network, pools["fit"] = _partition(network, (1 - share, share), _stream(seed, "update"),
+                                           groups=groups, description="Training allocation")
+    if first_year or share:
+        notes.append(f"The update learns from {len(pools['fit'])} training items that the incumbent has not seen.")
     pools["inc_train"], pools["inc_valid"] = _partition(
-        pools["fit"], (0.9, 0.1), _stream(seed, "incumbent"), groups=groups, description="Training allocation")
+        network, (0.9, 0.1), _stream(seed, "incumbent"), groups=groups, description="Training allocation")
     pools["temperature"], pools["calibration"], pools["selection"] = _partition(
         bundle.splits["valid"], (0.2, 0.4, 0.4), _stream(seed, "validation"),
         groups=groups, description="Validation allocation")

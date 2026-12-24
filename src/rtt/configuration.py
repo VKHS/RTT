@@ -29,10 +29,13 @@ DEFAULT_PROTOCOL = {
     "delta": 0.05, "p_star": 0.02, "zeta": 0.002,
     "member_multipliers": [1.0, 5.0, 10.0, 25.0, 50.0],
     "minimum_gain": 0.0, "split_policy": "official_disjoint",
+    "update_share": 0.0,                # training items withheld from the incumbent, from which the update learns
+    "update_from_year": 0,              # or: those published from this year on
+    "calls_within_domain": False,       # draw every audit call from one graph or domain of the pool, in turn
 }
 
 
-def resolve_config(path, *, profile="full", data_root=None, download=False):
+def resolve_config(path, *, profile="full", data_root=None, download=False, proposal=None):
     source = read_json(path)
     allowed = {"name", "dataset", "model", "training", "adaptation", "protocol", "notes"}
     extra = set(source) - allowed
@@ -75,6 +78,10 @@ def resolve_config(path, *, profile="full", data_root=None, download=False):
             result["model"][key] = str(checkpoint.resolve())
     result["dataset"]["download"] = bool(download)
     result["model"]["allow_download"] = bool(download)
+    if proposal is not None:
+        result["adaptation"]["proposal_kind"] = proposal
+        if proposal == "frontier":
+            result["adaptation"]["open_first"] = -1
     if profile == "pilot":
         for key, limit in (("epochs", 20), ("patience", 5), ("proposal_steps", 12), ("head_steps", 24)):
             result["training"][key] = min(result["training"][key], limit)
@@ -96,6 +103,8 @@ def resolve_config(path, *, profile="full", data_root=None, download=False):
                                   "split_policy": "official_disjoint"})
         result["adaptation"].update({"open_first": 0, "bank_size": 4, "head_hidden": 8,
                                      "probes": 4, "solver_steps": 8, "line_search_steps": 6})
+        if result["protocol"]["update_from_year"]:                  # generated fixtures have no years
+            result["protocol"].update(update_from_year=0, update_share=0.3)
     validate_config(result)
     return result
 
@@ -111,6 +120,8 @@ def validate_config(config):
     for key in ("delta", "delta_cov", "p_star"):
         if not 0 < config["protocol"][key] < 1:
             raise ValueError(f"protocol.{key} must be in (0,1)")
+    if not 0 <= config["protocol"]["update_share"] < 1:
+        raise ValueError("protocol.update_share must be in [0,1)")
     for key in ("H_plus", "rho_x", "budget_margin"):
         if not math.isfinite(config["adaptation"][key]) or config["adaptation"][key] < 0:
             raise ValueError(f"adaptation.{key} must be nonnegative and finite")
@@ -123,12 +134,12 @@ def validate_config(config):
         raise ValueError("tent_steps must be a positive integer")
     if not math.isfinite(config["adaptation"]["kappa_train"]) or config["adaptation"]["kappa_train"] < 0:
         raise ValueError("kappa_train must be finite and nonnegative")
-    if config["adaptation"]["open_first"] < 0:
-        raise ValueError("open_first must be nonnegative")
+    if config["adaptation"]["open_first"] < -1:
+        raise ValueError("open_first must be a depth, or -1 for the last one")
     if config["adaptation"]["backend"] != "exact_reference_tail":
         raise ValueError("Dataset experiment entry points use exact_reference_tail; use the native arxiv entry point for tube admission")
-    if config["adaptation"]["proposal_kind"] not in {"native", "tent"}:
-        raise ValueError("proposal_kind must be native or tent")
+    if config["adaptation"]["proposal_kind"] not in {"native", "frontier", "tent"}:
+        raise ValueError("proposal_kind must be native, frontier or tent")
     if config["adaptation"]["proposal_kind"] == "tent" and config["model"]["name"] != "resnet50":
         raise ValueError("The last-four-block Tent proposal requires ResNet-50")
     multipliers = config["protocol"]["member_multipliers"]

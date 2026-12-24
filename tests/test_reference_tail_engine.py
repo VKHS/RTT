@@ -62,7 +62,7 @@ class FrozenFixtureHead(nn.Module):
     def candidates(self, state, context, row_trim, exported=None):
         return self.directions
 
-    def estimate(self, state, candidates, units):
+    def estimate(self, state, candidates, units, pullback):
         return self.field, self.variance
 
 
@@ -71,6 +71,9 @@ class FixtureModules(nn.Module):
         super().__init__()
         self.open_depths = [depth]
         self.depths = nn.ModuleDict({str(depth): head})
+
+    def posterior_logits(self, embedding, reference_logits):
+        return reference_logits
 
 
 class AnalyticReference(nn.Module):
@@ -87,6 +90,9 @@ class AnalyticReference(nn.Module):
 
     def transition(self, state, depth, context):
         return F.relu(state) if self.relu_tail and depth == 1 else state
+
+    def embedding(self, state, context):
+        return state
 
     def logits(self, state, context):
         return torch.cat((torch.zeros_like(state), state), dim=1) if self.relu_tail else state

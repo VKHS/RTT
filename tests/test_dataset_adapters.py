@@ -148,6 +148,17 @@ def test_twitch_raw_language_graphs_keep_feature_ids_and_component_offsets(tmp_p
         load_dataset("twitch",tmp_path)
 
 
+def test_twitch_can_validate_on_other_languages(tmp_path):
+    for name,n in (("DE",6),("ENGB",4),("FR",5),("RU",3)):_write_twitch(tmp_path,name,n)
+    options={"source_domain":"DE","valid_domains":["ENGB"],"target_domains":["FR","RU"]}
+    data=load_dataset("twitch",tmp_path,options)
+    domains=np.array(data.metadata["domains"])
+    assert {k:sorted(set(domains[v])) for k,v in data.splits.items()}=={"train":["DE"],"valid":["ENGB"],"test":["FR","RU"]}
+    assert sum(len(v) for v in data.splits.values())==data.n==18
+    with pytest.raises(DatasetError,match="distinct"):
+        load_dataset("twitch",tmp_path,{**options,"target_domains":["ENGB"]})
+
+
 def test_facebook_mat_excludes_gender_features_and_keeps_unknown_nodes(tmp_path):
     info=np.array([[1,1,20,2007],[1,2,21,2008],[1,0,20,2007],[2,1,22,2009],[2,2,21,2008],[1,1,20,2010]])
     for name in ("Source","Target"):

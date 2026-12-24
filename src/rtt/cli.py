@@ -24,6 +24,9 @@ def build_parser(default_config=None):
                         help="Dataset-specific JSON configuration")
     parser.add_argument("--run-dir", default=None, help="One frozen experiment directory")
     parser.add_argument("--profile", choices=("full", "pilot", "smoke"), default="full")
+    parser.add_argument("--proposal", choices=("native", "frontier"), default=None,
+                        help="candidate steps: 'native' learns them; 'frontier' opens the last depth only and aims at the best "
+                             "prediction inside the budgets. Repeat the choice for later stages of the same run")
     parser.add_argument("--data-root", default=None)
     parser.add_argument("--download", action="store_true", help="Allow official data/pretrained-weight downloads")
     parser.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
@@ -56,7 +59,8 @@ def main(argv=None, default_config=None):
     if args.command != "inspect" and not args.run_dir:
         parser.error("--run-dir is required for this command")
     try:
-        config = resolve_config(args.config, profile=args.profile, data_root=args.data_root, download=args.download)
+        config = resolve_config(args.config, profile=args.profile, data_root=args.data_root, download=args.download,
+                                proposal=args.proposal)
         if args.command == "inspect":
             print(json.dumps(json_safe(config), indent=2))
             return 0

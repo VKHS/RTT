@@ -54,9 +54,10 @@ def load(root, options=None, download=False):
     targets = options.get("target_domains") or ([options["target_domain"]] if options.get("target_domain") else [])
     if not source or not targets or isinstance(targets, str):
         raise DatasetError("Specify source_domain and target_domains for Twitch cross-graph evaluation")
-    names = [source] + list(targets)
+    held_out = list(options.get("valid_domains") or [])
+    names = [source] + held_out + list(targets)
     if len(names) != len(set(names)):
-        raise DatasetError("Twitch source and target domains must be distinct")
+        raise DatasetError("Twitch source, validation and target domains must be distinct")
     domains = [_domain(Path(root), name) for name in names]
     # Feature IDs are shared vocabulary IDs in the original files, not locally
     # reindexed categories. Preserve their correspondence across languages.
@@ -74,12 +75,18 @@ def load(root, options=None, download=False):
             x[row, features] = 1.0
         xs.append(x); ys.append(y); edges.append(edge_index + offset)
         labels.extend([name] * len(y)); offset += len(y)
-    train, valid = source_split(np.arange(len(domains[0][0])), seed=int(options.get("seed", 1)),
-                                valid_fraction=float(options.get("valid_fraction", 0.2)))
+    if held_out:
+        # Other languages supply the validation split, and the whole source graph is for training.
+        train, valid = (np.flatnonzero(np.isin(labels, group)) for group in ([source], held_out))
+    else:
+        train, valid = source_split(np.arange(len(domains[0][0])), seed=int(options.get("seed", 1)),
+                                    valid_fraction=float(options.get("valid_fraction", 0.2)))
     return DatasetBundle("twitch", "node", np.concatenate(ys),
-                         {"train": train, "valid": valid, "test": np.arange(len(domains[0][0]), offset)},
+                         {"train": train, "valid": valid, "test": np.flatnonzero(np.isin(labels, list(targets)))},
                          2, x=np.concatenate(xs), edge_index=np.concatenate(edges, axis=1),
                          metadata={"source": "https://snap.stanford.edu/data/twitch-social-networks.html",
-                                   "source_domain": source, "target_domains": list(targets), "domains": labels,
-                                   "split": "source_random_train_valid__target_test",
+                                   "source_domain": source, "valid_domains": held_out,
+                                   "target_domains": list(targets), "domains": labels,
+                                   "split": "source_train__other_domains_valid__target_test" if held_out
+                                            else "source_random_train_valid__target_test",
                                    "split_seed": int(options.get("seed", 1)), "metric": "roc_auc"}).validate()

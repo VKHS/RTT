@@ -2,9 +2,11 @@
 
 This backend evaluates the actual frozen continuation before and after a trial
 step. It computes an exact all-class price in real arithmetic, and a label-free
-finite-step remainder around a tail JVP. It trades additional tail evaluations
-for applicability to arbitrary supplied model primitives. The native arxiv tube
-backend remains in rtt.core; their runtime claims must not be conflated.
+finite-step remainder around a tail JVP. The slope of a step comes from the label
+probabilities that a posterior head reads off the finished reference pass, pulled
+back through the same frozen continuation. The backend trades additional tail
+evaluations for applicability to arbitrary supplied model primitives. The native
+arxiv tube backend remains in rtt.core; their runtime claims must not be conflated.
 """
 from __future__ import annotations
 
@@ -17,6 +19,7 @@ from torch import nn
 from torch.nn import functional as F
 
 from .batching import Batch
+from .frontier import continuous_floor_frontier
 from .losses import floor_damage, log_probabilities, supervised_loss, unit_weights
 from .runtime import NUMERICAL_STATUS, Timer
 
@@ -39,7 +42,7 @@ def trim_rows(direction, limit):
 
 
 class DepthAdapter(nn.Module):
-    """Two-candidate hull and field/covariance heads at one intervention depth."""
+    """Two-candidate hull, node weights and slope uncertainty at one intervention depth."""
     def __init__(self, channels, config, seed):
         super().__init__()
         hidden, count = config["head_hidden"], config["bank_size"]
@@ -55,7 +58,6 @@ class DepthAdapter(nn.Module):
         probes = F.normalize(probes, dim=1)
         self.register_buffer("probes", torch.cat((probes, -probes), dim=0))
         input_features = channels + 2 * config["probes"]
-        self.field = nn.Sequential(nn.Linear(input_features, hidden), nn.Tanh(), nn.Linear(hidden, channels))
         self.variance = nn.Sequential(nn.Linear(input_features, hidden), nn.Tanh(), nn.Linear(hidden, 1))
         self.node_weight = nn.Sequential(nn.Linear(input_features, hidden), nn.Tanh(), nn.Linear(hidden, 1), nn.Sigmoid())
         self.covariance_floor = config["covariance_floor"]
@@ -74,9 +76,9 @@ class DepthAdapter(nn.Module):
         q, k = self.query(features), self.key(features)
         score = torch.tanh((q[target] * k[source]).sum(1) / math.sqrt(q.shape[1]))
         denominator = score.new_zeros(len(state)).index_add_(0, target, score.abs()).clamp_min(1e-6)
-        operator = torch.sparse_coo_tensor(torch.stack((target, source)), score / denominator[target],
-                                           (len(state), len(state))).coalesce()
-        return torch.sparse.mm(operator, value)
+        # Edge by edge: the backward pass of torch.sparse.mm would form a dense rows x rows matrix.
+        messages = (score / denominator[target])[:, None] * value[source]
+        return torch.zeros_like(value).index_add(0, target, messages)
 
     def support_features(self, candidates):
         vectors = torch.stack([row_features(candidate) for candidate in candidates])
@@ -96,31 +98,39 @@ class DepthAdapter(nn.Module):
         weight = self.node_weight(inputs)
         return torch.stack([candidate * weight.reshape((-1,) + (1,) * (state.ndim - 1)) for candidate in candidates])
 
-    def estimate(self, state, candidates, units):
+    def start_variance(self, value):
+        """Make the untrained uncertainty the same everywhere, at a given size."""
+        value, last = max(float(value), self.covariance_floor), self.variance[-1]
+        with torch.no_grad():
+            last.weight.zero_()
+            last.bias.fill_(value + math.log(-math.expm1(-value)))          # softplus(bias) = value
+
+    def estimate(self, state, candidates, units, pullback):
+        """Slope field of every row and the variance of its error; the field is the pulled-back posterior."""
         features = torch.cat((row_features(state), self.support_features(candidates)), dim=1)
         spatial_size = state[0, 0].numel() if state.ndim > 2 else 1
-        field = broadcast_rows(self.field(features), state) / (max(1, units) * spatial_size)
         variance = (F.softplus(self.variance(features)).squeeze(1) + self.covariance_floor)
-        variance = variance / (max(1, units) ** 2 * spatial_size ** 2)
-        return field, variance
+        return pullback, variance / (max(1, units) * spatial_size) ** 2
 
 
 class AdaptationModules(nn.Module):
     def __init__(self, model, config, *, seed=1):
         super().__init__()
         self.config = dict(config)
-        self.open_depths = list(range(min(config["open_first"], model.T), model.T))
+        first = model.T - 1 if config["open_first"] == -1 else min(config["open_first"], model.T)
+        self.open_depths = list(range(first, model.T))
         self.depths = nn.ModuleDict({str(depth): DepthAdapter(model.state_channels(depth), config, seed + depth)
                                     for depth in self.open_depths})
-        head_parameters = sum(p.numel() for module in self.depths.values()
-                              for part in (module.field, module.variance, module.node_weight)
-                              for p in part.parameters())
-        # A two-layer output corrector matched to the admission-head parameter count.
-        width = max(1, round((head_parameters - model.output_dim) / (model.embedding_dim + model.output_dim + 1)))
-        self.corrector = nn.Sequential(nn.Linear(model.embedding_dim, width), nn.Tanh(), nn.Linear(width, model.output_dim))
-        self.capacity = {"admission_head_parameters": head_parameters,
-                         "corrector_parameters": sum(p.numel() for p in self.corrector.parameters()),
-                         "corrector_hidden": width}
+        # One head predicts the labels for both sides of the comparison: RTT pulls its
+        # probabilities back to the open depths, the one-pass corrector serves them within
+        # the same budgets.
+        self.corrector = nn.Sequential(nn.Linear(model.embedding_dim, config["head_hidden"]), nn.Tanh(),
+                                       nn.Linear(config["head_hidden"], model.output_dim))
+        self.capacity = {"posterior_parameters": sum(p.numel() for p in self.corrector.parameters()),
+                         "variance_parameters": sum(p.numel() for p in self.head_parameters())}
+
+    def posterior_logits(self, embedding, reference_logits):
+        return reference_logits + self.corrector(embedding)
 
     def proposal_parameters(self):
         for module in self.depths.values():
@@ -133,17 +143,29 @@ class AdaptationModules(nn.Module):
 
     def head_parameters(self):
         for module in self.depths.values():
-            yield from module.field.parameters()
             yield from module.variance.parameters()
 
 
-def role_ids(state, context, roles):
-    # Fixed structural partition, independent of labels and candidate ordering.
+def confidence_roles(batch, log_p, context, roles):
+    """Blocks of state rows that admission scales separately.
+
+    Rows are grouped by the confidence of the reference, in equal parts of the scored items;
+    rows that only support others form groups of their own. The groups use no label.
+    ``log_p`` covers every node of a graph, or every item of any other task.
+    """
+    confidence, half = log_p.amax(-1), max(1, roles // 2)
+    if batch.multilabel:
+        confidence = (confidence * batch.mask).sum(1) / batch.mask.sum(1).clamp_min(1)
+    scored = confidence if batch.query is None else confidence[batch.query]
+    edges = torch.quantile(scored, torch.arange(1, half).to(scored) / half) if half > 1 else scored[:0]
+    group = torch.bucketize(confidence, edges)
+    if batch.query is not None:
+        support = torch.ones_like(group)
+        support[batch.query] = 0
+        return group + half * support
     membership = context.get("batch")
-    if membership is not None and len(membership) <= len(state):
-        extra = torch.arange(len(state) - len(membership), device=state.device)
-        return torch.cat((membership, extra)) % roles
-    return torch.arange(len(state), device=state.device) % roles
+    # Atoms follow their molecule; a virtual node is a further row for each molecule.
+    return group if membership is None else torch.cat((group[membership], group))
 
 
 def coefficient_geometry(candidates, field, variance, role, roles):
@@ -166,42 +188,39 @@ def physical_step(coefficients, candidates, role):
     return (candidates * factors.to(candidates)).sum(dim=0)
 
 
-def joint_score(error, covariance):
-    error, covariance = error.double(), covariance.double()
-    eigenvalues, vectors = torch.linalg.eigh((covariance + covariance.T) / 2)
-    threshold = max(float(eigenvalues.max()) * 1e-10, 1e-30)
-    active = eigenvalues > threshold
-    coordinates = vectors.T @ error
-    if bool((coordinates[~active].abs() > 1e-7 * error.norm().clamp_min(1e-12)).any()):
-        return float("inf")
-    if not bool(active.any()):
-        return 0.0 if float(error.norm()) <= 1e-12 else float("inf")
-    return float(torch.sqrt((coordinates[active].square() / eigenvalues[active]).sum()))
+def capped_simplex(t, cap):
+    """Euclidean projection of every row onto {t >= 0, sum(t) <= cap}."""
+    ordered = t.sort(dim=1, descending=True).values
+    excess = (ordered.cumsum(1) - cap) / torch.arange(1, t.shape[1] + 1).to(t)
+    threshold = excess.gather(1, (ordered > excess).sum(1, keepdim=True) - 1)
+    positive = t.clamp_min(0)
+    return torch.where(positive.sum(1, keepdim=True) > cap, (t - threshold).clamp_min(0), positive)
 
 
 def projected_direction(slope, covariance, gram, kappa, config):
-    """Projected convex surrogate solve; exact nonlinear predicates follow it."""
+    """Projected convex surrogate solve; exact nonlinear predicates follow it.
+
+    It starts from the best vertex of the candidate hull, which is optimal for known
+    slopes, and lets the uncertainty move the solution from there.
+    """
     if math.isnan(kappa) or kappa < 0:
         raise ValueError("Uncertainty radii must be nonnegative; positive infinity closes admission")
     if not math.isfinite(kappa) or slope.numel() == 0 or not bool((slope < 0).any()):
         return torch.zeros_like(slope), "zero_or_infinite_radius"
-    t = torch.zeros_like(slope)
-    moment, squared = torch.zeros_like(t), torch.zeros_like(t)
-    best, best_value = t.clone(), 0.0
+    cap, blocks = config["coefficient_cap"], slope.reshape(config["roles"], -1)
+    smallest, chosen = blocks.min(dim=1, keepdim=True)
+    t = torch.zeros_like(blocks).scatter(1, chosen, torch.where(smallest < 0, cap, 0.0).to(slope)).flatten()
+    best, best_value = torch.zeros_like(slope), 0.0
     regularizer = config["rho_x"] / config["omega"]
-    for iteration in range(1, config["solver_steps"] + 1):
-        norm = torch.sqrt((t @ covariance @ t).clamp_min(0) + 1e-24)
-        gradient = slope + kappa * (covariance @ t) / norm + regularizer * (gram @ t)
-        moment = 0.9 * moment + 0.1 * gradient
-        squared = 0.999 * squared + 0.001 * gradient.square()
-        t = (t - 0.1 * (moment / (1 - 0.9 ** iteration)) /
-             ((squared / (1 - 0.999 ** iteration)).sqrt() + 1e-12)).clamp_min(0)
-        blocks = t.reshape(config["roles"], 2)
-        blocks = blocks / (blocks.sum(1, keepdim=True) / config["coefficient_cap"]).clamp_min(1)
-        t = blocks.flatten()
-        objective = slope @ t + kappa * torch.sqrt((t @ covariance @ t).clamp_min(0)) + 0.5 * regularizer * (t @ gram @ t)
+    for iteration in range(config["solver_steps"] + 1):
+        spread, curvature = covariance @ t, regularizer * (gram @ t)
+        norm = torch.sqrt((t @ spread).clamp_min(0))
+        objective = slope @ t + kappa * norm + 0.5 * (t @ curvature)
         if torch.isfinite(objective) and float(objective) < best_value:
-            best, best_value = t.clone(), float(objective)
+            best, best_value = t, float(objective)
+        gradient = slope + kappa * spread / norm.clamp_min(1e-300) + curvature
+        step = 0.5 * cap / math.sqrt(iteration + 1) / gradient.abs().max().clamp_min(1e-300)
+        t = capped_simplex((t - step * gradient).reshape_as(blocks), cap).flatten()
     return best, "approximate_projected_surrogate" if best_value < 0 else "zero_no_robust_descent"
 
 
@@ -215,6 +234,26 @@ def true_tail_gradient(model, batch, state, next_depth, context):
         logits = tail_logits(model, batch, variable, next_depth, context)
         loss = supervised_loss(logits, batch.labels, batch.multilabel, batch.mask)
         return torch.autograd.grad(loss, variable)[0].detach()
+
+
+def expected_tail_gradient(model, batch, state, next_depth, context, posterior):
+    """Gradient of the call loss expected under predicted label probabilities; it needs no label."""
+    with torch.enable_grad():
+        variable = state.detach().requires_grad_(True)
+        log_p = log_probabilities(tail_logits(model, batch, variable, next_depth, context), batch.multilabel)
+        loss = -((posterior * log_p).sum(-1) * unit_weights(batch.mask, state.device)).sum()
+        return torch.autograd.grad(loss, variable)[0].detach()
+
+
+@dataclass
+class ReferencePass:
+    state: torch.Tensor
+    logits: torch.Tensor
+    posterior: torch.Tensor
+    embedding: torch.Tensor
+    context: dict
+    first: int                  # the first open depth, and the state there
+    prefix: torch.Tensor
 
 
 @dataclass
@@ -231,14 +270,84 @@ class ReferenceTailEngine:
     def __init__(self, model, modules, config):
         self.model, self.modules, self.config = model, modules, dict(config)
 
-    def _step(self, batch, state, depth, context, kappa, remaining_call, remaining_rows,
-              open_left, exported=None):
-        config, model = self.config, self.model
+    def reference(self, batch):
+        """The complete unmodified pass, with the label posterior read off its end."""
+        model, context = self.model, dict(batch.context)
+        first, prefix = min(self.modules.open_depths, default=model.T - 1), None
+        with torch.no_grad():
+            state = model.encode(batch.x, context)
+            for depth in range(model.T):
+                state = model.transition(state, depth, context)
+                prefix = state if depth == first else prefix
+            every = model.logits(state, context)
+            logits = batch.select(every)
+            if not bool(torch.isfinite(logits).all()):
+                raise FloatingPointError("The incumbent produced nonfinite logits; fallback is unavailable")
+            embedding = batch.select(model.embedding(state, context))
+            posterior = log_probabilities(self.modules.posterior_logits(embedding, logits), batch.multilabel).exp()
+            roles = confidence_roles(batch, log_probabilities(every, batch.multilabel), context, self.config["roles"])
+        context["rtt_posterior"], context["rtt_roles"] = posterior, roles[:len(state)]
+        return ReferencePass(state, logits, posterior, embedding, context, first, prefix)
+
+    def frontier_candidates(self, batch, state, context, shares=(0.4, 1.0)):
+        """Changes of the last state that reach the best predictions inside the remaining budgets.
+
+        Theorem 2(i) gives the best prediction for a budget in closed form. The readout is
+        affine in a pooled state, so the smallest state change that produces this prediction
+        solves a linear system. The candidates belong to the given shares of the call budget.
+        """
+        call, rows = context["rtt_budget"]
+        margin = self.config["budget_margin"]
+        with torch.no_grad():
+            log_p = log_probabilities(batch.select(self.model.logits(state, context)), batch.multilabel)
+            units, outcomes = batch.mask.shape, log_p.shape[-1]
+            weights = unit_weights(batch.mask, state.device).reshape(-1)
+            readout = (self.model.readout.weight / self.model.temperature).double()
+            if not batch.multilabel:
+                readout = readout - readout.mean(0)              # softmax ignores a shift of all logits
+            inverse = torch.linalg.pinv(readout)
+        ones, spread = self._pooling(batch, state, context)
+        candidates = []
+        for share in shares:
+            budget, caps = share * max(0.0, 0.999 * call - 2 * margin), (0.999 * rows - 2 * margin).clamp_min(0)
+            _, best, _, _ = continuous_floor_frontier(context["rtt_posterior"].reshape(-1, outcomes), log_p.exp().reshape(-1, outcomes),
+                                                      weights, budget, caps.reshape(-1))
+            change = best.log().reshape(log_p.shape) - log_p
+            change = change[..., 1] - change[..., 0] if batch.multilabel else change - change.mean(-1, keepdim=True)
+            embedding = (change.reshape(units[0], -1) @ inverse.T).to(state)
+            candidates.append(spread(embedding / ones))
+        return torch.stack(candidates)
+
+    def _pooling(self, batch, state, context):
+        """The linear map from the last state to the scored embeddings: its row weights and its transpose."""
+        with torch.enable_grad():
+            variable = state.detach().requires_grad_(True)
+            embedding = batch.select(self.model.embedding(variable, context))
+
+        def spread(value):
+            return torch.autograd.grad(embedding, variable, value, retain_graph=True)[0]
+
+        with torch.no_grad():
+            ones = batch.select(self.model.embedding(spread(torch.ones_like(embedding)), context))
+        return ones, spread
+
+    def slope_inputs(self, batch, state, depth, context):
+        """Candidates, estimated slope field, variance and roles of one open depth, without labels."""
         module = self.modules.depths[str(depth)]
         with torch.no_grad():
-            candidates = module.candidates(state, context, config["row_trim"], exported)
-            field, variance = module.estimate(state, candidates, batch.units)
-            role = role_ids(state, context, config["roles"])
+            if self.config["proposal_kind"] == "frontier" and depth == self.model.T - 1:
+                candidates = self.frontier_candidates(batch, state, context)
+            else:
+                exported = context.get("rtt_exported_states", {}).get(depth)
+                candidates = module.candidates(state, context, self.config["row_trim"], exported)
+        pullback = expected_tail_gradient(self.model, batch, state, depth + 1, context, context["rtt_posterior"])
+        field, variance = module.estimate(state, candidates, batch.units, pullback)
+        return candidates, field, variance, context["rtt_roles"]
+
+    def _step(self, batch, state, depth, context, kappa, remaining_call, remaining_rows, open_left):
+        config, model = self.config, self.model
+        with torch.no_grad():
+            candidates, field, variance, role = self.slope_inputs(batch, state, depth, context)
             slope, covariance, gram = coefficient_geometry(candidates, field, variance, role, config["roles"])
             coefficients, solver_status = projected_direction(slope, covariance, gram, kappa, config)
         if not bool(coefficients.any()):
@@ -304,14 +413,16 @@ class ReferenceTailEngine:
                 proposal = TentProposal(model, learning_rate=config.get("tent_lr", 0.001), steps=config.get("tent_steps", 1))
                 exported = proposal.prepare(batch)
                 proposal_report = proposal.report
-            context = dict(batch.context)
-            with torch.no_grad():
-                state = model.encode(batch.x, context)
+            unmodified = self.reference(batch)
+            reference, state, context = unmodified.logits, unmodified.prefix, unmodified.context
             context["rtt_exported_states"] = exported
             spent = 0.0
-            for depth in range(model.T):
-                with torch.no_grad():
-                    state = model.transition(state, depth, context).detach()
+            # Both runs agree before the first open depth, so the adapted one starts there.
+            for depth in range(unmodified.first, model.T):
+                if depth > unmodified.first:
+                    with torch.no_grad():
+                        state = model.transition(state, depth, context).detach()
+                context["rtt_budget"] = (H_plus - spent, config["H_row"] - row_spend)
                 if depth == stop_before:
                     if observer is not None:
                         observer(state, depth, context)
@@ -324,9 +435,8 @@ class ReferenceTailEngine:
                 if math.isnan(kappa) or kappa < 0:
                     raise ValueError("Uncertainty radii must be nonnegative")
                 state, per_unit, record = self._step(
-                    batch, state, depth, context, kappa, H_plus - spent,
-                    config["H_row"] - row_spend,
-                    sum(d >= depth for d in self.modules.open_depths), exported.get(depth))
+                    batch, state, depth, context, kappa, H_plus - spent, config["H_row"] - row_spend,
+                    sum(d >= depth for d in self.modules.open_depths))
                 steps.append(record)
                 if per_unit is not None:
                     row_spend += per_unit
@@ -334,20 +444,13 @@ class ReferenceTailEngine:
                     accepted += 1
             with torch.no_grad():
                 logits = batch.select(model.logits(state, context))
-                reference_context = dict(batch.context)
-                reference_state = model.encode(batch.x, reference_context)
-                for depth in range(model.T):
-                    reference_state = model.transition(reference_state, depth, reference_context)
-                reference = batch.select(model.logits(reference_state, reference_context))
-                if not bool(torch.isfinite(reference).all()):
-                    raise FloatingPointError("The incumbent produced nonfinite logits; fallback is unavailable")
                 damage, row_damage, _, _ = floor_damage(reference, logits, batch.mask, batch.multilabel)
-                consistent = bool(torch.isfinite(logits).all()) and bool(torch.isfinite(reference).all())
+                consistent = bool(torch.isfinite(logits).all())
                 passed = consistent and float(damage) <= H_plus and bool((row_damage[batch.mask] <= config["H_row"]).all())
                 passed = passed and spent <= H_plus and bool((row_spend[batch.mask] <= config["H_row"]).all())
                 passed = passed and all(row.get("robust_model", -1) <= 0 for row in steps)
                 if not passed:
-                    logits, state, mode = reference.clone(), reference_state, "F"
+                    logits, state, mode = reference.clone(), unmodified.state, "F"
                     damage = damage.new_zeros(())
                     row_damage = torch.zeros_like(row_damage)
                 else:
@@ -361,4 +464,4 @@ class ReferenceTailEngine:
                   "backend": "exact_reference_tail", "separate_full_reference_count": 1,
                   "latency_seconds": timer.seconds, "numerical_status": NUMERICAL_STATUS,
                   "proposal": proposal_report}
-        return CallResult(logits.detach(), reference.detach(), state.detach(), reference_state.detach(), context, report)
+        return CallResult(logits.detach(), reference.detach(), state.detach(), unmodified.state.detach(), context, report)
