@@ -107,11 +107,11 @@ The next token is a class like any other. Here a [small language model](results/
 - **A broken copy does little harm.** With all weights rounded to 3 bits the perplexity rises by 111% to 133%. Behind the guard it rises by 4.5% at most.
 
 ```python
-# Hugging Face transformers: the new model writes, and every token keeps at least 90% of today's probability
+# every token keeps at least 90% of its probability today
 new.generate(**inputs, logits_processor=[guard.NextToken(today, budget=0.1)])
 ```
 
-Both models run for every token. The model of this study has only 2.5 million weights, so that all of it runs on a laptop. The guarantee does not depend on the size.
+This works with any two Hugging Face models that share a vocabulary, and both run for every token. The model of this study has only 2.5 million weights, so that all of it runs on a laptop. The guarantee does not depend on the size.
 
 ### An update that breaks while it runs
 
