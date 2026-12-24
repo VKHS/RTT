@@ -121,6 +121,15 @@ def test_a_budget_leaves_room_for_the_checkers_own_allowance(budget):
     assert released
 
 
+def test_charges_of_single_depths_stay_above_their_exact_price(tmp_path):
+    from rtt.core.tasks import depth_exact_task
+    s = _system("float64", diag_exact_depth_calls=6)
+    with torch.no_grad():
+        report = depth_exact_task(s, s.cfg, _policy(s), tmp_path)
+    assert report["ratio_by_depth"] and report["violations"] == 0
+    assert all(depth["q05"] >= 1.0 for depth in report["ratio_by_depth"].values())
+
+
 def test_steps_below_the_numerical_resolution_are_not_executed():
     s = _system("float64")
     ctx = _call(s)

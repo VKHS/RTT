@@ -16,7 +16,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 DATASETS = (
     "ogbn_arxiv", "good_arxiv_degree", "good_arxiv_time", "twitch", "facebook100",
-    "elliptic", "ogbn_products", "imagenet_c", "acs_income", "ogbg_molpcba",
+    "elliptic", "ogbn_products", "imagenet_c", "acs_income", "ogbg_molpcba", "arxiv_cs2019",
 )
 
 

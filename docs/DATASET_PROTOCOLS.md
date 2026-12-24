@@ -89,6 +89,22 @@ Requesting `arxiv_temporal` without actual years is an error.
 OGB's official arxiv chronology is documented in the
 [node-property prediction documentation](https://ogb.stanford.edu/docs/nodeprop/).
 
+## arXiv-CS-2019
+
+The two engines divide this graph differently, because its pools are small.
+
+The native study assigns labels by year: papers up to 2016 fit the incumbent and
+every learned part; the 2017 papers are divided into disjoint thirds for
+temperature, calibration and selection; the 2018 papers are divided into
+development, final audit and a reserve of 768 for the per-node bound; the 2019
+papers are not used. Calls hold 512 scored nodes drawn from pools of about 700 to
+1,100 papers, so the statistical statements are conditional on the graph and on
+the pool, and the calls of one pool share papers. The per-call certificate does
+not depend on this.
+
+The exact-reference-tail engine uses `official_disjoint` with papers up to 2016
+for training, 2017 for validation and 2018 for testing.
+
 ## Other datasets and identity groups
 
 For GOOD degree, GOOD time, Twitch, Facebook100, Elliptic, products, ACSIncome

@@ -1,0 +1,4 @@
+[01:37:22 +    68.4s] [INCUMBENT] epoch=50 loss=1.0458 acc_train=0.7157 acc_holdout=0.6667
+[01:38:32 +   138.1s] [INCUMBENT] epoch=100 loss=0.7830 acc_train=0.7982 acc_holdout=0.6944
+[01:39:17 +   183.3s] [INCUMBENT] early stop at epoch 130; best epoch 70 holdout acc 0.7037
+[01:39:19 +   185.6s] [TASK] complete in 185.6s

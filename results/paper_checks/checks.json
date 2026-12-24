@@ -1,0 +1,1238 @@
+{
+ "checks": [
+  {
+   "where": "Proposition 2(b)",
+   "quantity": "terminal effect of the raw update at the scored node",
+   "printed": 0.0,
+   "computed": 0.0,
+   "decimals": 12,
+   "match": true
+  },
+  {
+   "where": "Proposition 2(b)",
+   "quantity": "gain of the raw update and of every inert rule",
+   "printed": 0.0,
+   "computed": 0.0,
+   "decimals": 12,
+   "match": true
+  },
+  {
+   "where": "Proposition 2(b)",
+   "quantity": "candidates kept by the slope screen",
+   "printed": 1,
+   "computed": 1.0,
+   "decimals": 0,
+   "match": true
+  },
+  {
+   "where": "Proposition 2(b)",
+   "quantity": "one-sided cost of admitting the helpful candidate",
+   "printed": 0.161,
+   "computed": 0.16081529666188377,
+   "decimals": 3,
+   "match": true
+  },
+  {
+   "where": "Proposition 2(b)",
+   "quantity": "gain of admitting it",
+   "printed": 0.089,
+   "computed": 0.08918470333811618,
+   "decimals": 3,
+   "match": true
+  },
+  {
+   "where": "Proposition 2(b)",
+   "quantity": "oracle projection's gain at the same cost",
+   "printed": 0.089,
+   "computed": 0.08918470333811618,
+   "decimals": 3,
+   "match": true
+  },
+  {
+   "where": "Figure 6(a)",
+   "quantity": "P(class 1) at node 0, raw update",
+   "printed": 0.44,
+   "computed": 0.43782349911420193,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Figure 6(a)",
+   "quantity": "P(class 1) at node 1, raw update",
+   "printed": 0.38,
+   "computed": 0.3775406687981454,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Figure 6(a)",
+   "quantity": "P(class 1) at node 2, raw update",
+   "printed": 0.27,
+   "computed": 0.2689414213699951,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Figure 6(a)",
+   "quantity": "P(class 1) at node 3, raw update",
+   "printed": 0.18,
+   "computed": 0.18242552380635638,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Figure 6(a)",
+   "quantity": "P(class 1) at node 4, raw update",
+   "printed": 0.15,
+   "computed": 0.14804719803168948,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Figure 6(a)",
+   "quantity": "P(class 1) at node 0, RTT",
+   "printed": 0.44,
+   "computed": 0.43782349911420193,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Figure 6(a)",
+   "quantity": "P(class 1) at node 1, RTT",
+   "printed": 0.38,
+   "computed": 0.3775406687981454,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Figure 6(a)",
+   "quantity": "P(class 1) at node 2, RTT",
+   "printed": 0.38,
+   "computed": 0.3775406687981454,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Figure 6(a)",
+   "quantity": "P(class 1) at node 3, RTT",
+   "printed": 0.27,
+   "computed": 0.2689414213699951,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Figure 6(a)",
+   "quantity": "P(class 1) at node 4, RTT",
+   "printed": 0.27,
+   "computed": 0.2689414213699951,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Proposition 2(c)",
+   "quantity": "RTT gain at distance 1",
+   "printed": 0.12,
+   "computed": 0.12011450695827758,
+   "decimals": 3,
+   "match": true
+  },
+  {
+   "where": "Proposition 2(c)",
+   "quantity": "one-sided cost at distance 1",
+   "printed": 0.38,
+   "computed": 0.3798854930417225,
+   "decimals": 3,
+   "match": true
+  },
+  {
+   "where": "Proposition 2(c)",
+   "quantity": "RTT gain at distance 2",
+   "printed": 0.12,
+   "computed": 0.12011450695827758,
+   "decimals": 3,
+   "match": true
+  },
+  {
+   "where": "Proposition 2(c)",
+   "quantity": "one-sided cost at distance 2",
+   "printed": 0.38,
+   "computed": 0.3798854930417225,
+   "decimals": 3,
+   "match": true
+  },
+  {
+   "where": "Proposition 2(c)",
+   "quantity": "RTT gain at distance 3",
+   "printed": 0.12,
+   "computed": 0.12011450695827758,
+   "decimals": 3,
+   "match": true
+  },
+  {
+   "where": "Proposition 2(c)",
+   "quantity": "one-sided cost at distance 3",
+   "printed": 0.38,
+   "computed": 0.3798854930417225,
+   "decimals": 3,
+   "match": true
+  },
+  {
+   "where": "Proposition 2(c)",
+   "quantity": "RTT gain at distance 4",
+   "printed": 0.12,
+   "computed": 0.12011450695827758,
+   "decimals": 3,
+   "match": true
+  },
+  {
+   "where": "Proposition 2(c)",
+   "quantity": "one-sided cost at distance 4",
+   "printed": 0.38,
+   "computed": 0.3798854930417225,
+   "decimals": 3,
+   "match": true
+  },
+  {
+   "where": "Proposition 2(c)",
+   "quantity": "RTT gain at distance 5",
+   "printed": 0.12,
+   "computed": 0.12011450695827758,
+   "decimals": 3,
+   "match": true
+  },
+  {
+   "where": "Proposition 2(c)",
+   "quantity": "one-sided cost at distance 5",
+   "printed": 0.38,
+   "computed": 0.3798854930417225,
+   "decimals": 3,
+   "match": true
+  },
+  {
+   "where": "Proposition 2(c)",
+   "quantity": "RTT gain at distance 6",
+   "printed": 0.12,
+   "computed": 0.12011450695827758,
+   "decimals": 3,
+   "match": true
+  },
+  {
+   "where": "Proposition 2(c)",
+   "quantity": "one-sided cost at distance 6",
+   "printed": 0.38,
+   "computed": 0.3798854930417225,
+   "decimals": 3,
+   "match": true
+  },
+  {
+   "where": "Proposition 2(c)",
+   "quantity": "RTT gain at distance 7",
+   "printed": 0.12,
+   "computed": 0.12011450695827758,
+   "decimals": 3,
+   "match": true
+  },
+  {
+   "where": "Proposition 2(c)",
+   "quantity": "one-sided cost at distance 7",
+   "printed": 0.38,
+   "computed": 0.3798854930417225,
+   "decimals": 3,
+   "match": true
+  },
+  {
+   "where": "Proposition 2(c)",
+   "quantity": "RTT gain at distance 8",
+   "printed": 0.12,
+   "computed": 0.12011450695827758,
+   "decimals": 3,
+   "match": true
+  },
+  {
+   "where": "Proposition 2(c)",
+   "quantity": "one-sided cost at distance 8",
+   "printed": 0.38,
+   "computed": 0.3798854930417225,
+   "decimals": 3,
+   "match": true
+  },
+  {
+   "where": "Theorem 1(ii), worked example",
+   "quantity": "robust model",
+   "printed": -0.1125,
+   "computed": -0.1125,
+   "decimals": 4,
+   "match": true
+  },
+  {
+   "where": "Theorem 1(ii), worked example",
+   "quantity": "loss change",
+   "printed": -0.12375,
+   "computed": -0.12375,
+   "decimals": 5,
+   "match": true
+  },
+  {
+   "where": "Theorem 1(ii), worked example",
+   "quantity": "slack",
+   "printed": 0.01125,
+   "computed": 0.011249999999999996,
+   "decimals": 5,
+   "match": true
+  },
+  {
+   "where": "Section 3.2",
+   "quantity": "R - 1 for incumbent 0.99, conditional 0.7",
+   "printed": 29,
+   "computed": 28.99999999999998,
+   "decimals": 0,
+   "match": true
+  },
+  {
+   "where": "Section 3.2",
+   "quantity": "R - 1 for incumbent 0.6, conditional 0.8",
+   "printed": 0.33,
+   "computed": 0.3333333333333335,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Proposition 1(ii)",
+   "quantity": "sharp constant",
+   "printed": 2.0,
+   "computed": 1.9949900250707195,
+   "decimals": 1,
+   "match": true
+  },
+  {
+   "where": "Table 7",
+   "quantity": "global one-step factor",
+   "printed": 1.386,
+   "computed": 1.3860000000000001,
+   "decimals": 3,
+   "match": true
+  },
+  {
+   "where": "Table 7",
+   "quantity": "largest factor that keeps depth 16 open",
+   "printed": 1.206,
+   "computed": 1.2059085510306964,
+   "decimals": 3,
+   "match": true
+  },
+  {
+   "where": "Table 7",
+   "quantity": "first depth usable with the global factor alone",
+   "printed": 23,
+   "computed": 23.0,
+   "decimals": 0,
+   "match": true
+  },
+  {
+   "where": "Tables 2 and 12",
+   "quantity": "call bound u, RTT, registered",
+   "printed": 0.95,
+   "computed": 0.9476190010376284,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Tables 2 and 12",
+   "quantity": "call bound u, RTT + corrector",
+   "printed": 0.95,
+   "computed": 0.9476190010376284,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Tables 2 and 12",
+   "quantity": "call bound u, corrector, 2-hop + rows",
+   "printed": 1.07,
+   "computed": 1.066617844961141,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Tables 2 and 12",
+   "quantity": "call bound u, corrector, 2-hop",
+   "printed": 1.07,
+   "computed": 1.066617844961141,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Tables 2 and 12",
+   "quantity": "call bound u, corrector, per row",
+   "printed": 1.01,
+   "computed": 1.0073176429977884,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Tables 2 and 12",
+   "quantity": "call bound u, corrector, 4-hop + rows",
+   "printed": 1.07,
+   "computed": 1.066617844961141,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Tables 2 and 12",
+   "quantity": "call bound u, corrector, 8-hop + rows",
+   "printed": 1.13,
+   "computed": 1.1255592663002116,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Tables 2 and 12",
+   "quantity": "call bound u, adaptive mixing",
+   "printed": 1.13,
+   "computed": 1.1255592663002116,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Tables 2 and 12",
+   "quantity": "call bound u, uniform mixing",
+   "printed": 1.07,
+   "computed": 1.066617844961141,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Tables 2 and 12",
+   "quantity": "call bound u, floor projection",
+   "printed": 1.13,
+   "computed": 1.1255592663002116,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Tables 2 and 12",
+   "quantity": "call bound u, uniform projection",
+   "printed": 1.07,
+   "computed": 1.066617844961141,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Tables 2 and 12",
+   "quantity": "call bound u, per-node switch",
+   "printed": 1.24,
+   "computed": 1.2424946664941703,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Tables 2 and 12",
+   "quantity": "call bound u, matched TR",
+   "printed": 1.3,
+   "computed": 1.3005417448529455,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Tables 2 and 12",
+   "quantity": "call bound u, TR end to end",
+   "printed": 1.36,
+   "computed": 1.3583379321385098,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Tables 2 and 12",
+   "quantity": "call bound u, fine-tuned",
+   "printed": 2.81,
+   "computed": 2.8083745321264364,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Tables 2 and 12",
+   "quantity": "call bound u, KL fine-tuning",
+   "printed": 1.93,
+   "computed": 1.9257348627369446,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Tables 2 and 12",
+   "quantity": "call bound u, D_inf fine-tuning",
+   "printed": 1.81,
+   "computed": 1.8135252385939518,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Tables 2 and 12",
+   "quantity": "call bound u, positive-congruent",
+   "printed": 1.98,
+   "computed": 1.9816466948457516,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Tables 2 and 12",
+   "quantity": "call bound u, regression-aware",
+   "printed": 1.98,
+   "computed": 1.9816466948457516,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Tables 2 and 12",
+   "quantity": "call bound u, trained on corruptions",
+   "printed": 3.73,
+   "computed": 3.72678672525905,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Tables 2 and 12",
+   "quantity": "call bound u, raw update",
+   "printed": 8.81,
+   "computed": 8.806303846129424,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Tables 2 and 12",
+   "quantity": "call bound u, per-depth radii",
+   "printed": 1.01,
+   "computed": 1.0073176429977884,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Tables 2 and 12",
+   "quantity": "call bound u, no row budget",
+   "printed": 0.95,
+   "computed": 0.9476190010376284,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Tables 2 and 12",
+   "quantity": "call bound u, mean-pooled features",
+   "printed": 1.01,
+   "computed": 1.0073176429977884,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Tables 2 and 12",
+   "quantity": "call bound u, probe slopes",
+   "printed": 1.13,
+   "computed": 1.1255592663002116,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Tables 2 and 12",
+   "quantity": "call bound u, symmetric, 0.05",
+   "printed": 0.83,
+   "computed": 0.8268256022332934,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Tables 2 and 12",
+   "quantity": "call bound u, symmetric, 0.3",
+   "printed": 1.07,
+   "computed": 1.066617844961141,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Tables 2 and 12",
+   "quantity": "call bound u, global factors",
+   "printed": 0.89,
+   "computed": 0.8874743136902121,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Tables 2 and 12",
+   "quantity": "call bound u, late 8",
+   "printed": 0.89,
+   "computed": 0.8874743136902121,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Table 5",
+   "quantity": "call bound u, TSA",
+   "printed": 0.95,
+   "computed": 0.9476190010376284,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Table 5",
+   "quantity": "call bound u, STEM",
+   "printed": 0.83,
+   "computed": 0.8268256022332934,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Table 9(b)",
+   "quantity": "mixture event, bound at 0.05",
+   "printed": 0.95,
+   "computed": 0.9476190010376284,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Table 9(b)",
+   "quantity": "mixture event, bound at 0.05/10",
+   "printed": 1.18,
+   "computed": 1.1754585899755492,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Table 9(b)",
+   "quantity": "accuracy drop, bound at 0.05",
+   "printed": 1.47,
+   "computed": 1.4732500823241381,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Table 9(b)",
+   "quantity": "accuracy drop, bound at 0.05/10",
+   "printed": 1.75,
+   "computed": 1.7487844070401295,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Table 9(b)",
+   "quantity": "negative flips, bound at 0.05",
+   "printed": 0.77,
+   "computed": 0.7656010415170936,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Table 9(b)",
+   "quantity": "negative flips, bound at 0.05/10",
+   "printed": 0.97,
+   "computed": 0.9738654688057791,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Table 9(b)",
+   "quantity": "clean, bound at 0.05",
+   "printed": 0.35,
+   "computed": 0.3521316543748742,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Table 9(b)",
+   "quantity": "clean, bound at 0.05/10",
+   "printed": 0.45,
+   "computed": 0.45298451102254533,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Table 9(b)",
+   "quantity": "degree, bound at 0.05",
+   "printed": 0.85,
+   "computed": 0.8514108771178719,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Table 9(b)",
+   "quantity": "degree, bound at 0.05/10",
+   "printed": 1.0,
+   "computed": 0.9990312222775959,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Table 9(b)",
+   "quantity": "cache, bound at 0.05",
+   "printed": 1.13,
+   "computed": 1.1313346034182417,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Table 9(b)",
+   "quantity": "cache, bound at 0.05/10",
+   "printed": 1.3,
+   "computed": 1.2989373139971643,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Table 9(b)",
+   "quantity": "noise, bound at 0.05",
+   "printed": 0.96,
+   "computed": 0.9641126073899566,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Table 9(b)",
+   "quantity": "noise, bound at 0.05/10",
+   "printed": 1.12,
+   "computed": 1.1201304953479894,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Table 9(b)",
+   "quantity": "dropout, bound at 0.05",
+   "printed": 0.91,
+   "computed": 0.9079007042060167,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Table 9(b)",
+   "quantity": "dropout, bound at 0.05/10",
+   "printed": 1.06,
+   "computed": 1.0597964685029313,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Table 9(b)",
+   "quantity": "severe stress, bound at 0.05",
+   "printed": 1.3,
+   "computed": 1.2968286817979429,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Table 9(b)",
+   "quantity": "severe stress, bound at 0.05/10",
+   "printed": 1.48,
+   "computed": 1.4750584985540645,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Table 10(b)",
+   "quantity": "2020 cohort bound, RTT",
+   "printed": 1.18,
+   "computed": 1.184175362791532,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Table 10(b)",
+   "quantity": "2020 cohort bound, corrector",
+   "printed": 1.24,
+   "computed": 1.2424946664941703,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Table 10(b)",
+   "quantity": "2020 cohort bound, matched TR",
+   "printed": 1.64,
+   "computed": 1.6441380698406654,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Table 10(b)",
+   "quantity": "2020 cohort bound, KL fine-tuning",
+   "printed": 2.43,
+   "computed": 2.42502505521903,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Table 9(a)",
+   "quantity": "first-pass release, share of calls (%)",
+   "printed": 99.37,
+   "computed": 99.365234375,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Table 9(a)",
+   "quantity": "first-pass failure, share of calls (%)",
+   "printed": 0.63,
+   "computed": 0.634765625,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Table 9(a)",
+   "quantity": "re-certified, share of calls (%)",
+   "printed": 0.29,
+   "computed": 0.29296875,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Table 9(a)",
+   "quantity": "fallback, share of calls (%)",
+   "printed": 0.34,
+   "computed": 0.341796875,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Table 9(a)",
+   "quantity": "calls in the ledger",
+   "printed": 2048,
+   "computed": 2048.0,
+   "decimals": 0,
+   "match": true
+  },
+  {
+   "where": "Table 5",
+   "quantity": "calls in the TSA ledger",
+   "printed": 2048,
+   "computed": 2048.0,
+   "decimals": 0,
+   "match": true
+  },
+  {
+   "where": "Table 5",
+   "quantity": "calls in the STEM ledger",
+   "printed": 2048,
+   "computed": 2048.0,
+   "decimals": 0,
+   "match": true
+  },
+  {
+   "where": "Table 4",
+   "quantity": "gain retained by TSA + RTT (%)",
+   "printed": 90.0,
+   "computed": 90.0,
+   "decimals": 1,
+   "match": true
+  },
+  {
+   "where": "Table 4",
+   "quantity": "gain retained by STEM + RTT (%)",
+   "printed": 88.1,
+   "computed": 88.09523809523809,
+   "decimals": 1,
+   "match": true
+  },
+  {
+   "where": "Table 10(a)",
+   "quantity": "Gaussian first-order width from the normal half-width",
+   "printed": 0.304,
+   "computed": 0.3035773793345677,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Table 17(a)",
+   "quantity": "RTT latency ratio, native",
+   "printed": 1.42,
+   "computed": 1.4153846153846155,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Table 17(a)",
+   "quantity": "two rollouts, native",
+   "printed": 2.18,
+   "computed": 2.1802884615384617,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Table 17(a)",
+   "quantity": "two devices, native",
+   "printed": 1.18,
+   "computed": 1.1802884615384615,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Table 17(a)",
+   "quantity": "RTT latency ratio, GPR-GNN",
+   "printed": 1.53,
+   "computed": 1.5259615384615386,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Table 17(a)",
+   "quantity": "two rollouts, GPR-GNN",
+   "printed": 2.29,
+   "computed": 2.290865384615385,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Table 17(a)",
+   "quantity": "two devices, GPR-GNN",
+   "printed": 1.29,
+   "computed": 1.2908653846153846,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Table 17(a)",
+   "quantity": "RTT latency ratio, Co-GNN",
+   "printed": 1.62,
+   "computed": 1.6197115384615384,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Table 17(a)",
+   "quantity": "two rollouts, Co-GNN",
+   "printed": 2.38,
+   "computed": 2.3846153846153846,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Table 17(a)",
+   "quantity": "two devices, Co-GNN",
+   "printed": 1.38,
+   "computed": 1.3846153846153846,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Table 17(a)",
+   "quantity": "RTT latency ratio, AMP",
+   "printed": 1.59,
+   "computed": 1.5860576923076923,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Table 17(a)",
+   "quantity": "two rollouts, AMP",
+   "printed": 2.35,
+   "computed": 2.3509615384615388,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Table 17(a)",
+   "quantity": "two devices, AMP",
+   "printed": 1.35,
+   "computed": 1.3509615384615385,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Table 17(a)",
+   "quantity": "RTT latency ratio, GTrans",
+   "printed": 3.42,
+   "computed": 3.4225961538461536,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Table 17(a)",
+   "quantity": "two rollouts, GTrans",
+   "printed": 3.19,
+   "computed": 3.1874999999999996,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Table 17(a)",
+   "quantity": "two devices, GTrans",
+   "printed": 2.19,
+   "computed": 2.1875,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Table 17(a)",
+   "quantity": "RTT latency ratio, Matcha",
+   "printed": 2.63,
+   "computed": 2.6293269230769227,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Table 17(a)",
+   "quantity": "two rollouts, Matcha",
+   "printed": 2.39,
+   "computed": 2.394230769230769,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Table 17(a)",
+   "quantity": "two devices, Matcha",
+   "printed": 1.39,
+   "computed": 1.3942307692307692,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Table 17(a)",
+   "quantity": "RTT latency ratio, retrained",
+   "printed": 2.24,
+   "computed": 2.235096153846154,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Table 17(a)",
+   "quantity": "two rollouts, retrained",
+   "printed": 2.0,
+   "computed": 2.0,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Table 17(a)",
+   "quantity": "two devices, retrained",
+   "printed": 1.0,
+   "computed": 1.0,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Table 17(a)",
+   "quantity": "RTT latency ratio, LoRA-16",
+   "printed": 2.27,
+   "computed": 2.26875,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Table 17(a)",
+   "quantity": "two rollouts, LoRA-16",
+   "printed": 2.03,
+   "computed": 2.033653846153846,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Table 17(a)",
+   "quantity": "two devices, LoRA-16",
+   "printed": 1.03,
+   "computed": 1.033653846153846,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Table 17(a)",
+   "quantity": "corrector latency ratio",
+   "printed": 1.25,
+   "computed": 1.25,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Table 8",
+   "quantity": "incumbent passes for the counterfactual tails",
+   "printed": 3.75,
+   "computed": 3.75,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Table 8",
+   "quantity": "forward passes in total",
+   "printed": 4.97,
+   "computed": 4.97,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Table 8",
+   "quantity": "backward passes in total",
+   "printed": 3.83,
+   "computed": 3.8299999999999996,
+   "decimals": 2,
+   "match": true
+  },
+  {
+   "where": "Table 17(b)",
+   "quantity": "episode evaluations",
+   "printed": 228514,
+   "computed": 228514.0,
+   "decimals": 0,
+   "match": true
+  },
+  {
+   "where": "Table 17(b)",
+   "quantity": "labelled episode evaluations",
+   "printed": 210370,
+   "computed": 210370.0,
+   "decimals": 0,
+   "match": true
+  },
+  {
+   "where": "Table 17(b)",
+   "quantity": "device-hours",
+   "printed": 38.7,
+   "computed": 38.7,
+   "decimals": 1,
+   "match": true
+  },
+  {
+   "where": "Table 11(a)",
+   "quantity": "share of the frontier, clean (%)",
+   "printed": 50,
+   "computed": 50.0,
+   "decimals": 0,
+   "match": true
+  },
+  {
+   "where": "Table 11(a)",
+   "quantity": "share of the frontier, degree (%)",
+   "printed": 60,
+   "computed": 59.550561797752806,
+   "decimals": 0,
+   "match": true
+  },
+  {
+   "where": "Table 11(a)",
+   "quantity": "share of the frontier, cache (%)",
+   "printed": 63,
+   "computed": 62.79069767441861,
+   "decimals": 0,
+   "match": true
+  },
+  {
+   "where": "Table 11(a)",
+   "quantity": "share of the frontier, noise (%)",
+   "printed": 61,
+   "computed": 61.111111111111114,
+   "decimals": 0,
+   "match": true
+  },
+  {
+   "where": "Table 11(a)",
+   "quantity": "share of the frontier, dropout (%)",
+   "printed": 63,
+   "computed": 62.711864406779654,
+   "decimals": 0,
+   "match": true
+  },
+  {
+   "where": "Table 11(a)",
+   "quantity": "share of the frontier, mixture (%)",
+   "printed": 61,
+   "computed": 61.320754716981135,
+   "decimals": 0,
+   "match": true
+  },
+  {
+   "where": "Table 11(a)",
+   "quantity": "share of the frontier, stress (%)",
+   "printed": 64,
+   "computed": 63.56382978723404,
+   "decimals": 0,
+   "match": true
+  },
+  {
+   "where": "Table 11(a)",
+   "quantity": "frontier: mixture as the mean of its five components",
+   "printed": 10.6,
+   "computed": 10.62,
+   "decimals": 1,
+   "match": true
+  },
+  {
+   "where": "Table 11(a)",
+   "quantity": "RTT: mixture as the mean of its five components",
+   "printed": 6.5,
+   "computed": 6.5,
+   "decimals": 1,
+   "match": true
+  },
+  {
+   "where": "Table 11(a)",
+   "quantity": "corrector: mixture as the mean of its five components",
+   "printed": 5.6,
+   "computed": 5.58,
+   "decimals": 1,
+   "match": true
+  }
+ ],
+ "details": {
+  "cancellation": {
+   "solver_status": "stalled_step",
+   "admitted_coefficients": [
+    1.0,
+    0.0
+   ],
+   "slopes": [
+    -0.11552928931500245,
+    0.11552928931500245
+   ]
+  },
+  "chain": {
+   "corrector_hops": 2,
+   "lengths": [
+    {
+     "nodes": 2,
+     "distance": 1,
+     "corrector_sees_evidence": true,
+     "rtt_gain": 0.12011450695827758,
+     "rtt_cost": 0.3798854930417225
+    },
+    {
+     "nodes": 3,
+     "distance": 2,
+     "corrector_sees_evidence": true,
+     "rtt_gain": 0.12011450695827758,
+     "rtt_cost": 0.3798854930417225
+    },
+    {
+     "nodes": 4,
+     "distance": 3,
+     "corrector_sees_evidence": false,
+     "rtt_gain": 0.12011450695827758,
+     "rtt_cost": 0.3798854930417225
+    },
+    {
+     "nodes": 5,
+     "distance": 4,
+     "corrector_sees_evidence": false,
+     "rtt_gain": 0.12011450695827758,
+     "rtt_cost": 0.3798854930417225
+    },
+    {
+     "nodes": 6,
+     "distance": 5,
+     "corrector_sees_evidence": false,
+     "rtt_gain": 0.12011450695827758,
+     "rtt_cost": 0.3798854930417225
+    },
+    {
+     "nodes": 7,
+     "distance": 6,
+     "corrector_sees_evidence": false,
+     "rtt_gain": 0.12011450695827758,
+     "rtt_cost": 0.3798854930417225
+    },
+    {
+     "nodes": 8,
+     "distance": 7,
+     "corrector_sees_evidence": false,
+     "rtt_gain": 0.12011450695827758,
+     "rtt_cost": 0.3798854930417225
+    },
+    {
+     "nodes": 9,
+     "distance": 8,
+     "corrector_sees_evidence": false,
+     "rtt_gain": 0.12011450695827758,
+     "rtt_cost": 0.3798854930417225
+    }
+   ]
+  }
+ }
+}

@@ -616,8 +616,12 @@ def frontier_levels_task(L: _api.Loaded, cfg: _api.RTTConfig, reg_spec: _api.Pol
 
 
 def depth_exact_task(L: _api.Loaded, cfg: _api.RTTConfig, reg_spec: _api.PolicySpec, run_dir: Path) -> dict:
-    """Figure 9(d): certified-to-exact per-depth charge ratios (exact via two tails)."""
-    inc = L.inc
+    """Figure 9(d): certified-to-exact per-depth charge ratios (exact via two tails).
+
+    Both tails run in float64 like the charge itself. The rounding of single-precision logits
+    is booked once per call, in the terminal allowance, and belongs to no depth.
+    """
+    inc, checker = L.inc, L.checker
     rows = []
     for i in range(cfg.diag_exact_depth_calls):
         sp = L.env.generator.make("depth_exact", "final19", "mixture", i)
@@ -626,15 +630,18 @@ def depth_exact_task(L: _api.Loaded, cfg: _api.RTTConfig, reg_spec: _api.PolicyS
         res = L.system.run(ctx, reg_spec)
         if res.l0 is None:
             continue
-        cert = L.checker.certify_once(ctx, res, reg_spec, cfg.spectral_rank)
-        W = inc.weight()
-        for l, v in res.steps.items():
-            Hbar = inc.transition(res.states[l], ctx.H0, ctx.op, W, ctx, l)
-            st0, _ = _api.tail_forward(inc, ctx, Hbar, l + 1)
-            st1, _ = _api.tail_forward(inc, ctx, Hbar + v, l + 1)
-            l0p = _api.logp_from_logits(inc.logits(st0[-1])[ctx.q_idx])
-            l1p = _api.logp_from_logits(inc.logits(st1[-1])[ctx.q_idx])
-            exact = float((l0p - l1p).max(1).values.sum().item()) / float(ctx.q_idx.shape[0])
+        cert = checker.certify_once(ctx, res, reg_spec, cfg.spectral_rank)
+        H0 = ctx.H0.to(torch.float64)
+
+        def prediction(state, l):
+            """Log-probabilities of the scored rows after the frozen layers from depth l + 1 on."""
+            tail, _ = _api.tail_forward(inc, ctx, state, l + 1, dtype=torch.float64)
+            return torch.log_softmax(tail[-1][ctx.q_idx] @ checker.A64 + checker.b64, dim=1)
+
+        for l in res.steps:
+            before = checker._transition64(ctx, res.states[l].to(torch.float64), H0, l)[0]
+            change = prediction(before, l) - prediction(res.states[l + 1].to(torch.float64), l)
+            exact = float(change.max(1).values.sum().item()) / float(ctx.q_idx.shape[0])
             ch = cert.charges.get(l)
             rows.append({"call": i, "depth": l, "kind": cfg.depth_kind(l), "certified": ch, "exact": exact,
                          "ratio": (ch / exact) if exact > 0 else None, "charge_kind": cert.charge_kind.get(l)})

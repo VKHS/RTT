@@ -1,0 +1,12 @@
+# Results
+
+Everything in this folder was produced by the code in this repository.
+
+| Folder | Content |
+|---|---|
+| [arxiv_cs2019](arxiv_cs2019/) | The native study on a real temporal citation graph: one record per call and policy, all tables, training logs, calibration radii and the exact configuration |
+| [paper_checks](paper_checks/) | 145 numbers printed in the paper, recomputed from its own text by [`experiments/paper_checks/run.py`](../experiments/paper_checks/run.py) |
+
+Values that the paper reports and this repository has not measured are drawn in Figures 7 to 12 of the [front page](../README.md#results-reported-in-the-paper) and marked as such. [EVIDENCE.md](../docs/EVIDENCE.md) says which claim rests on what.
+
+To add a study, run it and export it with [`scripts/export_results.py`](../scripts/export_results.py). Runs in which RTT loses are as welcome as runs in which it wins.

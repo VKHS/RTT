@@ -1,0 +1,2 @@
+[02:48:00 +    45.6s] [CALIB m3_10zeta] depth 31: delta_l=0.1 n=128 kappa=3.324 median score=2.731 (45s)
+[02:48:00 +    45.6s] [TASK] complete in 45.6s

@@ -1,0 +1,372 @@
+{
+ "config": {
+  "H_plus": 0.05,
+  "H_row": 1.0,
+  "K_roles": 8,
+  "M_cand": 2,
+  "Pi_max": 20.0,
+  "T": 32,
+  "abs_inflation64": 1e-15,
+  "activation": "tanh",
+  "adapter_hidden": 256,
+  "adjoint_refresh": 8,
+  "alpha": 0.1,
+  "att_dim": 32,
+  "audit_N_component": 160,
+  "audit_N_mixture": 768,
+  "audit_year": 2018,
+  "b_window": 4,
+  "bank_size": 16,
+  "budget_reserve": 0.01,
+  "budget_sweep_multipliers": [
+   1.0,
+   2.5,
+   5.0,
+   10.0,
+   25.0,
+   50.0
+  ],
+  "cache_fraction": 0.5,
+  "calibration_cone": true,
+  "call_sizes": [
+   512
+  ],
+  "cap_init": 1.0,
+  "cap_max": 1.0,
+  "checker_hp_certificates": 100,
+  "checker_planted_violations": 10000,
+  "corrector_episodes": 800,
+  "corrector_hops": [
+   2,
+   4,
+   8
+  ],
+  "cov_floor_rel": 1e-06,
+  "cov_reg_rel": 1e-08,
+  "crossfit_episodes": 400,
+  "crossfit_folds": 3,
+  "degree_edge_drop": 0.5,
+  "degree_quantile": 0.25,
+  "delta": 0.05,
+  "delta_cov": 0.1,
+  "dev_N": 96,
+  "diag_exact_depth_calls": 24,
+  "edge_dropout": 0.3,
+  "enc_dropout": 0.2,
+  "enc_hidden": 128,
+  "exact_row_price": true,
+  "expected_spend_frac": 1.0,
+  "f32_exp_ulps": 4.0,
+  "f32_tanh_ulps": 4.0,
+  "field_basis": "adjoint",
+  "frontier_budgets": [
+   0.02,
+   0.05
+  ],
+  "frontier_grid": 48,
+  "ft_lr": 0.0002,
+  "gauge_angles": 64,
+  "growth_calls": 32,
+  "growth_quantile": 0.95,
+  "head_dropout": 0.1,
+  "head_episodes": 400,
+  "head_hidden": 64,
+  "hidden": 64,
+  "inc_epochs": 400,
+  "inc_eval_every": 5,
+  "inc_holdout_frac": 0.05,
+  "inc_label_smoothing": 0.05,
+  "inc_lr": 0.002,
+  "inc_patience": 60,
+  "inc_wd": 0.0005,
+  "joint_episodes": 0,
+  "kappa_train": 2.0,
+  "lr_heads": 0.001,
+  "lr_joint": 0.0005,
+  "lr_proposal": 0.0005,
+  "lr_schedule": "cosine",
+  "members": [
+   "m2_5zeta",
+   "m3_10zeta",
+   "m4_25zeta"
+  ],
+  "min_certified_mean": 0.003,
+  "min_certified_mean_tol": 0.0015,
+  "min_descent": 1e-06,
+  "n_r": 128,
+  "node_inspect": 4096,
+  "node_weight_loss": "gain",
+  "noise_sigma": 0.5,
+  "nq": 512,
+  "omega": 0.9,
+  "open_first": 31,
+  "p_star": 0.02,
+  "placement_charge": "certified",
+  "placement_episodes": 64,
+  "planted_fraction": 0.3,
+  "planted_gammas": [
+   0.0,
+   0.1,
+   0.3,
+   0.5
+  ],
+  "planted_head_episodes": 200,
+  "planted_proposal_episodes": 400,
+  "posterior_inputs": "state",
+  "primary_corrector": "corr_2hop",
+  "probes_per_sign": 16,
+  "proposal_depths": [],
+  "proposal_dual_step": 0.005,
+  "proposal_episodes": 800,
+  "proposal_kind": "frontier",
+  "proposal_price_target": 0.0,
+  "proposal_price_weight": 0.0,
+  "proposal_raw_weight": 1.0,
+  "proposal_scale_lr": 10.0,
+  "provisional_inflation": 1.0,
+  "provisional_seed_frac": 1.0,
+  "reference_dtype": "float64",
+  "rel_inflation64": 1e-09,
+  "release_accuracy_drop": 1.0,
+  "release_flip_fraction": 0.02,
+  "reserved_nodes": 768,
+  "rho_D": 0.001,
+  "rho_x": 1e-06,
+  "row_budgets": [
+   0.25,
+   0.5,
+   1.0,
+   2.0
+  ],
+  "row_trim": 0.8,
+  "row_trim_nats": 16.0,
+  "scale_name": "full",
+  "seed": 1,
+  "selection_pool_calls": 150,
+  "smoothing_beta_max": 10000000.0,
+  "smoothing_beta_min": 1000.0,
+  "smoothing_rel": 0.01,
+  "solver_max_newton": 60,
+  "solver_tol": 1e-11,
+  "spectral_bound": "power",
+  "spectral_rank": 8,
+  "spectral_rank_tight": 32,
+  "stale_year_cutoff": 2017,
+  "stress_fraction": 0.3,
+  "swap_calls": 256,
+  "swaps": [
+   "swap_no_row",
+   "swap_sym_005",
+   "swap_sym_030"
+  ],
+  "tau": 0.9,
+  "temp_max": 20.0,
+  "temp_min": 0.05,
+  "tie_tol": 1e-12,
+  "transfer_N": 0,
+  "transfer_year": 2019,
+  "use_node_year": false,
+  "w_spec": 1.6,
+  "wd_heads": 1e-05,
+  "zeta": 0.002
+ },
+ "created_utc": "2026-12-24T00:36:09.498180+00:00",
+ "dataset_arguments": {
+  "dataset_kind": "cached",
+  "dataset_name": "arxiv-cs2019",
+  "dataset_options": "{\"k\": 7, \"min_class\": 80}",
+  "external_feature_pt": null,
+  "feature_normalization": "standard",
+  "graph_pt": null,
+  "synthetic_classes": 6,
+  "synthetic_features": 16,
+  "synthetic_nodes": 1600,
+  "synthetic_seed": 7,
+  "use_node_year": false
+ },
+ "dataset_kind": "cached",
+ "implementation_choices": [
+  {
+   "choice": "d=256 state, 2-layer ReLU MLP encoder (512 hidden), features standardised with official-train statistics",
+   "id": "IC01",
+   "manuscript": "H0 = Enc(X); width not stated",
+   "topic": "state width and encoder"
+  },
+  {
+   "choice": "P = D^-1 (A + I) on the symmetrised citation graph; W shared across depths and rescaled using float64 SVD at export to target spectral norm 1.6. The measured exported norm is logged.",
+   "id": "IC02",
+   "manuscript": "P row-stochastic",
+   "topic": "transport normalisation"
+  },
+  {
+   "choice": "label-free roles: {scored row, support row} x quartile of logit-lens confidence at H-bar_{l+1}; quartile thresholds registered on fitting calls before head training",
+   "id": "IC03",
+   "manuscript": "K = 8 role blocks (assignment rule not stated)",
+   "topic": "role blocks"
+  },
+  {
+   "choice": "g_hat = beta_0 G_l with a softplus coefficient head. G_l is the learned residual w*(p_lens-posterior)*A_eff^T on scored rows, taken back through T-l-1 steps of the incumbent's own backward recursion with the current depth's activation derivatives standing in for the later ones (field_basis=adjoint). One recursion serves up to adjoint_refresh contract depths; window depths recompute it in at most three steps. field_basis=hops keeps the earlier basis sum_{h=0}^2 beta_h (P^T)^h E0 + beta_s (Lambda_provisional/Gamma) E_self. No incumbent endpoint or reference-trajectory adjoint is a deployment input. Trained with full reference-tail slope targets.",
+   "id": "IC04",
+   "manuscript": "field head g-hat_l on the executed support",
+   "topic": "field head"
+  },
+  {
+   "choice": "per-row isotropic variance sigma_i^2 (softplus MLP) mapped to Sigma_x,k = Q_k^T diag(sigma^2) Q_k + reg; trained by block Gaussian NLL of slope errors",
+   "id": "IC05",
+   "manuscript": "block-diagonal covariance head Sigma-hat_x",
+   "topic": "covariance head"
+  },
+  {
+   "choice": "sigmoid MLP on features of the norm-trimmed hull; trained to minimise the loss change of the scaled centre of the row's hull: exact at the last depth, slope plus curvature bound before it",
+   "id": "IC06",
+   "manuscript": "theta_i in [0,1] scales a row's candidates",
+   "topic": "node-weight head"
+  },
+  {
+   "choice": "Primal log-barrier Newton solver over auxiliary candidate coefficients, with physical displacement objective. A polygonal majorant approximates the contract norm, and log-sum-exp upper approximations handle classwise maxima. These are conservative numerical solver approximations, not an exact implementation of the manuscript multiplier-bisection solver. Both convex window branches are solved independently; the final checker recomputes charges. Finite solver tolerance does not establish exact representation invariance.",
+   "id": "IC07",
+   "manuscript": "bisection on the budget multiplier with a coupled convex solve",
+   "topic": "solver"
+  },
+  {
+   "choice": "at each open depth the rank-k interval factor is computed at the current pre-activations with radius P(r~ + H_row/Gamma) and reused for all remaining depths to form Lambda~, Xi~; the same factor updates r~",
+   "id": "IC08",
+   "manuscript": "provisional tube with cap-seeded provisional factors",
+   "topic": "provisional contracts"
+  },
+  {
+   "choice": "Research float64 checker with explicit float32 residual/continuation error models and conservative numeric inflation. This is not operation-level validated directed rounding; eigensolver and tanh/JVP error assumptions are not universally proved. CERTIFICATE_STATUS accompanies outputs. Tests establish only tested-instance behavior, not universal floating-point soundness.",
+   "id": "IC09",
+   "manuscript": "float64 checker with directed rounding",
+   "topic": "directed rounding"
+  },
+  {
+   "choice": "The accumulation length of a row is its own number of stored neighbours plus d + 2. By default (reference_dtype=float64) the reference continuation is evaluated in float64 from the last state it shares with the executed pass, in the fallback as well as in the evaluation, so its worst-case error is negligible. reference_dtype=float32 keeps the manuscript reference; its worst-case allowance grows with the largest accumulation lengths and with the contracts, and can exceed the whole budget although the actual float32 error is around 1e-6.",
+   "id": "IC21",
+   "manuscript": "allowance for the forward error of the incumbent's own float32 continuation, with factors gamma_m for the relevant accumulation length m",
+   "topic": "reference arithmetic and accumulation lengths"
+  },
+  {
+   "choice": "A step whose robust predicted decrease is below min_descent (1e-6 nats) is not executed: its displacement is comparable to the float32 rounding of the state it is added to, and the recomputed descent predicate would then decide on rounding noise. The executor spends at most (1 - budget_reserve) H+, which leaves room for the checker's own allowances.",
+   "id": "IC22",
+   "manuscript": "not stated",
+   "topic": "steps below numerical resolution"
+  },
+  {
+   "choice": "the smaller of that bound and Gamma_Delta times the radius before the last step plus the exact one-sided price of the last step for the row (triangle inequality of D_inf); the gate scales candidates at the last depth to the same allowance; exact_row_price=False restores the manuscript bound",
+   "id": "IC23",
+   "manuscript": "max_i Gamma_Delta r_{T,i} <= H_row",
+   "topic": "row bound of the last step"
+  },
+  {
+   "choice": "the largest value of error.t / ||S^(1/2) t|| over coefficients t >= 0, the steps that the gate can take; it implies the same robust inequality for those steps with a smaller radius; calibration_cone=False restores the manuscript score",
+   "id": "IC25",
+   "manuscript": "joint Mahalanobis norm of the slope error in physical coordinates",
+   "topic": "calibration score"
+  },
+  {
+   "choice": "proposal_kind=\"frontier\": a learned posterior with the inputs of the strongest one-pass corrector is projected at two call budgets, and the shortest displacements that reach the two predictions through the affine head are the candidates of the last depth",
+   "id": "IC24",
+   "manuscript": "Theorem 2(i): an optimum floor-projects the posterior at water-filled budgets",
+   "topic": "frontier proposal (optional)"
+  },
+  {
+   "choice": "degree: queries from the lowest-degree quartile of the pool, incident edges dropped w.p. 0.5; cache: 50% of non-query rows replaced at every depth by historical states computed on the <=2018 snapshot; noise: N(0, 0.5^2) on standardised features; dropout: 30% of undirected edges; stress: 30% of rows at depth 16 overwritten by clean depth-16 states of random other nodes",
+   "id": "IC10",
+   "manuscript": "clean, degree-shift, real-cache, feature-noise, edge-dropout; severe stress rewrites 30% of rows at T/2",
+   "topic": "perturbation generator"
+  },
+  {
+   "choice": "Native proposal warm-start: raw norm-trimmed update minimizes training-label CE, plus proposal_price_weight times its exact one-sided price S+ against the incumbent. With proposal_price_target > 0 the weight is a dual variable, raised while S+ exceeds the target, so the raw update is trained at the budget at which it will be served. proposal_depths restricts the raw update and its warm start to the listed depths, for example to the last one, where admission has an exact price and spends most of its budget. With proposal_raw_weight = 1 both candidates are added in full, as in the manuscript, although admission allows only combinations with sum_m t_m <= cap; at cap/M the raw update is the centre of that hull, so admission can execute it unchanged. The per-depth log-scales take steps proposal_scale_lr times larger, because Adam moves a log-scale by at most about its step size and the scales start at 0.05. Heads are then fitted on trajectories generated by the current executed gate with true reference-tail slope supervision. With joint_episodes > 0 phase two continues on proposal and heads together: every episode is executed by the gate, then replayed differentiably with the solver output, node weights and row allowances held fixed, and the proposal descends the CE of the replayed prediction plus its price. Holding the solver output fixed replaces the implicit differentiation of Appendix B, so no equivalence of learned weights or reported gains is claimed. The raw comparators keep the warm-started proposal.",
+   "id": "IC11",
+   "manuscript": "phase two trains the proposal through the executed gate",
+   "topic": "proposal training"
+  },
+  {
+   "choice": "implemented: retrained incumbent (v2), LoRA-16 weight delta, GPR-GNN adapter, and a generic exported-state interface; Co-GNN, AMP, GTrans, Matcha, TSA, STEM require upstream code and are reported NOT_IMPLEMENTED",
+   "id": "IC12",
+   "manuscript": "GPR-GNN, Co-GNN, AMP, GTrans, Matcha, TSA, STEM, retrained incumbent, LoRA-16",
+   "topic": "external proposals"
+  },
+  {
+   "choice": "influence graded by neighbour-hop count along tangent paths (self-loop steps do not increase the grade); reported as path-length grading",
+   "id": "IC13",
+   "manuscript": "beyond-two-hop rows via the tangent basis",
+   "topic": "path-length influence"
+  },
+  {
+   "choice": "A per-depth posterior softmax(log lens + MLP(features)) feeds the state-local field. Besides the row and support-function features it reads the executed state, its one-hop mean and two hops of the logit lens (posterior_inputs=state), the same state information that the strongest one-pass corrector reads; posterior_inputs=lens restores the logit-lens summaries alone. It is trained using fitting-label CE. The deployment path does not compute a second full incumbent trajectory.",
+   "id": "IC15",
+   "manuscript": "posterior head p-hat_B estimates p^B for the field's inputs",
+   "topic": "posterior head"
+  },
+  {
+   "choice": "the provisional tube with cap-seeded provisional factors along the incumbent trajectory is seeded with a unit radius at each state depth j and propagated to T; Pi-hat_j is the 95th percentile of r_T / r_j over rows and the first 64 placement-replay calls (defined even when the replay policy takes no step)",
+   "id": "IC16",
+   "manuscript": "95th percentile over rows and development calls of the ratio of terminal to depth-l provisional radius",
+   "topic": "growth proxy Pi-hat_l"
+  },
+  {
+   "choice": "TR steps do not depend on the calibrated radius (an infinite radius closes a depth only for the learned robust RTT step)",
+   "id": "IC17",
+   "manuscript": "matched TR replaces the field, robust model and solver by a learned trust scale",
+   "topic": "trust rule and the radius"
+  },
+  {
+   "choice": "on replayed fitting calls every (depth, role) cell is scored by the best net gain of a scaled step along one of its candidates (full-loss slopes and the remainder of the gate objective), divided by the charge that the gate would book for it: the contract at early depths, the smaller of contract and envelope in the window, the exact one-sided price at the last depth; caps are water-filled in decreasing efficiency until the expected per-call charge reaches H+; a depth is admissible when its scalar contract growth with the 95th-percentile interval factor is <= Pi_max; trust shares pi_l are the resulting expected-charge shares",
+   "id": "IC18",
+   "manuscript": "caps placed by certified efficiency (replacing spend-based caps adds about +0.3)",
+   "topic": "certified-efficiency placement"
+  },
+  {
+   "choice": "Actual synchronized wall-clock measurements on the executing hardware; includes prefix, current-state feature preparation, proposal preparation, adapted execution, numerical checking and measured fallback. Cold environment/cache construction is outside per-call timing and must be reported separately. FLOPs are analytic estimates; A100 numbers are not assumed on GH200.",
+   "id": "IC14",
+   "manuscript": "A100 80GB, 41.6 ms incumbent pass",
+   "topic": "latency and FLOPs"
+  },
+  {
+   "choice": "Native serve() prepares only the required shared prefix. Window computations use short tails from the actual current Hbar. Whole-call fallback executes the cached unmodified tail. A zero-step integrity check replays the unmodified tail. Offline evaluation separately computes the reference endpoint for metrics.",
+   "id": "IC19",
+   "manuscript": "Accepted adapted calls do not need a separate full incumbent rollout",
+   "topic": "deployment and evaluation separation"
+  },
+  {
+   "choice": "Fresh depth-specific draws, fixed predictable betting prior and independent component samples. Selected-member nominal coverage is not claimed without an additional selection-valid construction. Errors, missing calls or failed selection prevent statistical release. Reserved-node predictions are committed before uniform label inspection.",
+   "id": "IC20",
+   "manuscript": "Fixed-member sequential calibration; independent final audit",
+   "topic": "statistics and selection scope"
+  }
+ ],
+ "library": [
+  {
+   "H_plus_mult": 5.0,
+   "delta_cov": 0.1,
+   "name": "m2_5zeta",
+   "note": "",
+   "per_depth_q": 0.1,
+   "radii_mode": "sequential",
+   "selectable": true
+  },
+  {
+   "H_plus_mult": 10.0,
+   "delta_cov": 0.1,
+   "name": "m3_10zeta",
+   "note": "",
+   "per_depth_q": 0.1,
+   "radii_mode": "sequential",
+   "selectable": true
+  },
+  {
+   "H_plus_mult": 25.0,
+   "delta_cov": 0.1,
+   "name": "m4_25zeta",
+   "note": "manuscript's selected member",
+   "per_depth_q": 0.1,
+   "radii_mode": "sequential",
+   "selectable": true
+  }
+ ],
+ "scale": "full",
+ "version": "1.1.0",
+ "version_tag": "RTT_ARXIV"
+}

@@ -1,0 +1,146 @@
+where,quantity,printed,computed,decimals,match
+"Proposition 2(b)","terminal effect of the raw update at the scored node",0,0,12,True
+"Proposition 2(b)","gain of the raw update and of every inert rule",0,0,12,True
+"Proposition 2(b)","candidates kept by the slope screen",1,1,0,True
+"Proposition 2(b)","one-sided cost of admitting the helpful candidate",0.161,0.1608152967,3,True
+"Proposition 2(b)","gain of admitting it",0.089,0.08918470334,3,True
+"Proposition 2(b)","oracle projection's gain at the same cost",0.089,0.08918470334,3,True
+"Figure 6(a)","P(class 1) at node 0, raw update",0.44,0.4378234991,2,True
+"Figure 6(a)","P(class 1) at node 1, raw update",0.38,0.3775406688,2,True
+"Figure 6(a)","P(class 1) at node 2, raw update",0.27,0.2689414214,2,True
+"Figure 6(a)","P(class 1) at node 3, raw update",0.18,0.1824255238,2,True
+"Figure 6(a)","P(class 1) at node 4, raw update",0.15,0.148047198,2,True
+"Figure 6(a)","P(class 1) at node 0, RTT",0.44,0.4378234991,2,True
+"Figure 6(a)","P(class 1) at node 1, RTT",0.38,0.3775406688,2,True
+"Figure 6(a)","P(class 1) at node 2, RTT",0.38,0.3775406688,2,True
+"Figure 6(a)","P(class 1) at node 3, RTT",0.27,0.2689414214,2,True
+"Figure 6(a)","P(class 1) at node 4, RTT",0.27,0.2689414214,2,True
+"Proposition 2(c)","RTT gain at distance 1",0.12,0.120114507,3,True
+"Proposition 2(c)","one-sided cost at distance 1",0.38,0.379885493,3,True
+"Proposition 2(c)","RTT gain at distance 2",0.12,0.120114507,3,True
+"Proposition 2(c)","one-sided cost at distance 2",0.38,0.379885493,3,True
+"Proposition 2(c)","RTT gain at distance 3",0.12,0.120114507,3,True
+"Proposition 2(c)","one-sided cost at distance 3",0.38,0.379885493,3,True
+"Proposition 2(c)","RTT gain at distance 4",0.12,0.120114507,3,True
+"Proposition 2(c)","one-sided cost at distance 4",0.38,0.379885493,3,True
+"Proposition 2(c)","RTT gain at distance 5",0.12,0.120114507,3,True
+"Proposition 2(c)","one-sided cost at distance 5",0.38,0.379885493,3,True
+"Proposition 2(c)","RTT gain at distance 6",0.12,0.120114507,3,True
+"Proposition 2(c)","one-sided cost at distance 6",0.38,0.379885493,3,True
+"Proposition 2(c)","RTT gain at distance 7",0.12,0.120114507,3,True
+"Proposition 2(c)","one-sided cost at distance 7",0.38,0.379885493,3,True
+"Proposition 2(c)","RTT gain at distance 8",0.12,0.120114507,3,True
+"Proposition 2(c)","one-sided cost at distance 8",0.38,0.379885493,3,True
+"Theorem 1(ii), worked example","robust model",-0.1125,-0.1125,4,True
+"Theorem 1(ii), worked example","loss change",-0.12375,-0.12375,5,True
+"Theorem 1(ii), worked example","slack",0.01125,0.01125,5,True
+"Section 3.2","R - 1 for incumbent 0.99, conditional 0.7",29,29,0,True
+"Section 3.2","R - 1 for incumbent 0.6, conditional 0.8",0.33,0.3333333333,2,True
+"Proposition 1(ii)","sharp constant",2,1.994990025,1,True
+"Table 7","global one-step factor",1.386,1.386,3,True
+"Table 7","largest factor that keeps depth 16 open",1.206,1.205908551,3,True
+"Table 7","first depth usable with the global factor alone",23,23,0,True
+"Tables 2 and 12","call bound u, RTT, registered",0.95,0.947619001,2,True
+"Tables 2 and 12","call bound u, RTT + corrector",0.95,0.947619001,2,True
+"Tables 2 and 12","call bound u, corrector, 2-hop + rows",1.07,1.066617845,2,True
+"Tables 2 and 12","call bound u, corrector, 2-hop",1.07,1.066617845,2,True
+"Tables 2 and 12","call bound u, corrector, per row",1.01,1.007317643,2,True
+"Tables 2 and 12","call bound u, corrector, 4-hop + rows",1.07,1.066617845,2,True
+"Tables 2 and 12","call bound u, corrector, 8-hop + rows",1.13,1.125559266,2,True
+"Tables 2 and 12","call bound u, adaptive mixing",1.13,1.125559266,2,True
+"Tables 2 and 12","call bound u, uniform mixing",1.07,1.066617845,2,True
+"Tables 2 and 12","call bound u, floor projection",1.13,1.125559266,2,True
+"Tables 2 and 12","call bound u, uniform projection",1.07,1.066617845,2,True
+"Tables 2 and 12","call bound u, per-node switch",1.24,1.242494666,2,True
+"Tables 2 and 12","call bound u, matched TR",1.3,1.300541745,2,True
+"Tables 2 and 12","call bound u, TR end to end",1.36,1.358337932,2,True
+"Tables 2 and 12","call bound u, fine-tuned",2.81,2.808374532,2,True
+"Tables 2 and 12","call bound u, KL fine-tuning",1.93,1.925734863,2,True
+"Tables 2 and 12","call bound u, D_inf fine-tuning",1.81,1.813525239,2,True
+"Tables 2 and 12","call bound u, positive-congruent",1.98,1.981646695,2,True
+"Tables 2 and 12","call bound u, regression-aware",1.98,1.981646695,2,True
+"Tables 2 and 12","call bound u, trained on corruptions",3.73,3.726786725,2,True
+"Tables 2 and 12","call bound u, raw update",8.81,8.806303846,2,True
+"Tables 2 and 12","call bound u, per-depth radii",1.01,1.007317643,2,True
+"Tables 2 and 12","call bound u, no row budget",0.95,0.947619001,2,True
+"Tables 2 and 12","call bound u, mean-pooled features",1.01,1.007317643,2,True
+"Tables 2 and 12","call bound u, probe slopes",1.13,1.125559266,2,True
+"Tables 2 and 12","call bound u, symmetric, 0.05",0.83,0.8268256022,2,True
+"Tables 2 and 12","call bound u, symmetric, 0.3",1.07,1.066617845,2,True
+"Tables 2 and 12","call bound u, global factors",0.89,0.8874743137,2,True
+"Tables 2 and 12","call bound u, late 8",0.89,0.8874743137,2,True
+"Table 5","call bound u, TSA",0.95,0.947619001,2,True
+"Table 5","call bound u, STEM",0.83,0.8268256022,2,True
+"Table 9(b)","mixture event, bound at 0.05",0.95,0.947619001,2,True
+"Table 9(b)","mixture event, bound at 0.05/10",1.18,1.17545859,2,True
+"Table 9(b)","accuracy drop, bound at 0.05",1.47,1.473250082,2,True
+"Table 9(b)","accuracy drop, bound at 0.05/10",1.75,1.748784407,2,True
+"Table 9(b)","negative flips, bound at 0.05",0.77,0.7656010415,2,True
+"Table 9(b)","negative flips, bound at 0.05/10",0.97,0.9738654688,2,True
+"Table 9(b)","clean, bound at 0.05",0.35,0.3521316544,2,True
+"Table 9(b)","clean, bound at 0.05/10",0.45,0.452984511,2,True
+"Table 9(b)","degree, bound at 0.05",0.85,0.8514108771,2,True
+"Table 9(b)","degree, bound at 0.05/10",1,0.9990312223,2,True
+"Table 9(b)","cache, bound at 0.05",1.13,1.131334603,2,True
+"Table 9(b)","cache, bound at 0.05/10",1.3,1.298937314,2,True
+"Table 9(b)","noise, bound at 0.05",0.96,0.9641126074,2,True
+"Table 9(b)","noise, bound at 0.05/10",1.12,1.120130495,2,True
+"Table 9(b)","dropout, bound at 0.05",0.91,0.9079007042,2,True
+"Table 9(b)","dropout, bound at 0.05/10",1.06,1.059796469,2,True
+"Table 9(b)","severe stress, bound at 0.05",1.3,1.296828682,2,True
+"Table 9(b)","severe stress, bound at 0.05/10",1.48,1.475058499,2,True
+"Table 10(b)","2020 cohort bound, RTT",1.18,1.184175363,2,True
+"Table 10(b)","2020 cohort bound, corrector",1.24,1.242494666,2,True
+"Table 10(b)","2020 cohort bound, matched TR",1.64,1.64413807,2,True
+"Table 10(b)","2020 cohort bound, KL fine-tuning",2.43,2.425025055,2,True
+"Table 9(a)","first-pass release, share of calls (%)",99.37,99.36523438,2,True
+"Table 9(a)","first-pass failure, share of calls (%)",0.63,0.634765625,2,True
+"Table 9(a)","re-certified, share of calls (%)",0.29,0.29296875,2,True
+"Table 9(a)","fallback, share of calls (%)",0.34,0.341796875,2,True
+"Table 9(a)","calls in the ledger",2048,2048,0,True
+"Table 5","calls in the TSA ledger",2048,2048,0,True
+"Table 5","calls in the STEM ledger",2048,2048,0,True
+"Table 4","gain retained by TSA + RTT (%)",90,90,1,True
+"Table 4","gain retained by STEM + RTT (%)",88.1,88.0952381,1,True
+"Table 10(a)","Gaussian first-order width from the normal half-width",0.304,0.3035773793,2,True
+"Table 17(a)","RTT latency ratio, native",1.42,1.415384615,2,True
+"Table 17(a)","two rollouts, native",2.18,2.180288462,2,True
+"Table 17(a)","two devices, native",1.18,1.180288462,2,True
+"Table 17(a)","RTT latency ratio, GPR-GNN",1.53,1.525961538,2,True
+"Table 17(a)","two rollouts, GPR-GNN",2.29,2.290865385,2,True
+"Table 17(a)","two devices, GPR-GNN",1.29,1.290865385,2,True
+"Table 17(a)","RTT latency ratio, Co-GNN",1.62,1.619711538,2,True
+"Table 17(a)","two rollouts, Co-GNN",2.38,2.384615385,2,True
+"Table 17(a)","two devices, Co-GNN",1.38,1.384615385,2,True
+"Table 17(a)","RTT latency ratio, AMP",1.59,1.586057692,2,True
+"Table 17(a)","two rollouts, AMP",2.35,2.350961538,2,True
+"Table 17(a)","two devices, AMP",1.35,1.350961538,2,True
+"Table 17(a)","RTT latency ratio, GTrans",3.42,3.422596154,2,True
+"Table 17(a)","two rollouts, GTrans",3.19,3.1875,2,True
+"Table 17(a)","two devices, GTrans",2.19,2.1875,2,True
+"Table 17(a)","RTT latency ratio, Matcha",2.63,2.629326923,2,True
+"Table 17(a)","two rollouts, Matcha",2.39,2.394230769,2,True
+"Table 17(a)","two devices, Matcha",1.39,1.394230769,2,True
+"Table 17(a)","RTT latency ratio, retrained",2.24,2.235096154,2,True
+"Table 17(a)","two rollouts, retrained",2,2,2,True
+"Table 17(a)","two devices, retrained",1,1,2,True
+"Table 17(a)","RTT latency ratio, LoRA-16",2.27,2.26875,2,True
+"Table 17(a)","two rollouts, LoRA-16",2.03,2.033653846,2,True
+"Table 17(a)","two devices, LoRA-16",1.03,1.033653846,2,True
+"Table 17(a)","corrector latency ratio",1.25,1.25,2,True
+"Table 8","incumbent passes for the counterfactual tails",3.75,3.75,2,True
+"Table 8","forward passes in total",4.97,4.97,2,True
+"Table 8","backward passes in total",3.83,3.83,2,True
+"Table 17(b)","episode evaluations",228514,228514,0,True
+"Table 17(b)","labelled episode evaluations",210370,210370,0,True
+"Table 17(b)","device-hours",38.7,38.7,1,True
+"Table 11(a)","share of the frontier, clean (%)",50,50,0,True
+"Table 11(a)","share of the frontier, degree (%)",60,59.5505618,0,True
+"Table 11(a)","share of the frontier, cache (%)",63,62.79069767,0,True
+"Table 11(a)","share of the frontier, noise (%)",61,61.11111111,0,True
+"Table 11(a)","share of the frontier, dropout (%)",63,62.71186441,0,True
+"Table 11(a)","share of the frontier, mixture (%)",61,61.32075472,0,True
+"Table 11(a)","share of the frontier, stress (%)",64,63.56382979,0,True
+"Table 11(a)","frontier: mixture as the mean of its five components",10.6,10.62,1,True
+"Table 11(a)","RTT: mixture as the mean of its five components",6.5,6.5,1,True
+"Table 11(a)","corrector: mixture as the mean of its five components",5.6,5.58,1,True

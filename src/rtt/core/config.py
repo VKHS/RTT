@@ -475,7 +475,8 @@ IMPLEMENTATION_CHOICES: List[Dict[str, str]] = [{'id': 'IC01',
   'choice': 'A step whose robust predicted decrease is below min_descent (1e-6 nats) is not executed: its '
             'displacement is comparable to the float32 rounding of the state it is added to, and the '
             'recomputed descent predicate would then decide on rounding noise. The executor spends at most '
-            '(1 - budget_reserve) H+, which leaves room for the checker\'s own allowances.'},
+            '(1 - budget_reserve) H+, and always leaves twice the allowance that the checker adds for '
+            'single-precision logits, which does not shrink with the budget.'},
  {'id': 'IC23',
   'topic': 'row bound of the last step',
   'manuscript': 'max_i Gamma_Delta r_{T,i} <= H_row',
@@ -494,7 +495,7 @@ IMPLEMENTATION_CHOICES: List[Dict[str, str]] = [{'id': 'IC01',
   'manuscript': 'Theorem 2(i): an optimum floor-projects the posterior at water-filled budgets',
   'choice': 'proposal_kind="frontier": a learned posterior with the inputs of the strongest one-pass corrector '
             'is projected at two call budgets, and the shortest displacements that reach the two predictions '
-            'through the affine head are the candidates of the last depth'},
+            'through the affine head are the candidates of the last depth. The ungated update is their average.'},
  {'id': 'IC10',
   'topic': 'perturbation generator',
   'manuscript': 'clean, degree-shift, real-cache, feature-noise, edge-dropout; severe stress rewrites 30% of '

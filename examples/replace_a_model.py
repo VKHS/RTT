@@ -50,6 +50,20 @@ def one_split(seed: int):
     return digit[test], (p_today, p_update, guarded)
 
 
+def average(p_today, p_update):
+    """The two models averaged, each call with the largest weight that keeps the same two budgets."""
+    served = []
+    for i in range(0, len(p_today), CALL):
+        today, update = p_today[i:i + CALL], p_update[i:i + CALL]
+        low, high = 0.0, 1.0
+        for _ in range(40):
+            weight = (low + high) / 2
+            damage = np.log(today / np.maximum((1 - weight) * today + weight * update, 1e-300)).max(1)
+            low, high = (weight, high) if damage.mean() <= CALL_BUDGET and damage.max() <= ITEM_BUDGET else (low, weight)
+        served.append((1 - low) * today + low * update)
+    return np.concatenate(served)
+
+
 def measure(digit, predictions):
     def loss(p):
         return -np.log(np.maximum(p[np.arange(len(digit)), digit], 1e-300))
@@ -68,12 +82,16 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--repeats", type=int, default=1)
+    parser.add_argument("--average", action="store_true", help="compare with averaging the models under the same guarantee")
     parser.add_argument("--figure", type=Path, help="write the two-panel figure here")
     args = parser.parse_args(argv)
-    splits = [measure(*one_split(args.seed + r)) for r in range(args.repeats)]
+    splits = []
+    for r in range(args.repeats):
+        digit, predictions = one_split(args.seed + r)
+        splits.append(measure(digit, (*predictions, average(*predictions[:2])) if args.average else predictions))
     print(f"\n{'mean of ' + str(args.repeats) + ' splits' if args.repeats > 1 else '897 test images':<22}"
           f"{'accuracy':>10}{'on 8s':>8}{'log-loss':>10}{'worst item':>12}{'worst call':>12}")
-    for k, name in enumerate(NAMES):
+    for k, name in enumerate((*NAMES, "average, same limits")[:len(splits[0])]):
         accuracy, eights, loss = np.mean([(s[k]["accuracy"], s[k]["by_digit"][8], s[k]["loss"]) for s in splits], 0)
         print(f"{name:<22}{accuracy:>10.1%}{eights:>8.1%}{loss:>10.3f}"
               f"{max(s[k]['worst_item'] for s in splits):>+12.2f}{max(s[k]['worst_call'] for s in splits):>+12.3f}")

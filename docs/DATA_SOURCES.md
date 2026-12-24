@@ -1,7 +1,7 @@
 # Dataset sources and input contracts
 
 The repository has ten separately addressable profiles covering the nine dataset
-families in the manuscript. GOOD-Arxiv degree/covariate and time/concept use
+families in the manuscript, and one additional real graph, arXiv-CS-2019. GOOD-Arxiv degree/covariate and time/concept use
 different released splits and therefore have separate profiles. The graph,
 molecular, tabular and image loaders preserve their native task types. Products
 does not acquire invented publication years, and missing molecular assays do not
@@ -40,6 +40,24 @@ The adapter preserves the raw directed endpoints. The selected graph model owns
 its explicitly recorded symmetrization, self-loop and normalization choices.
 Full-graph products is substantially larger than arxiv; its memory and runtime
 must be checked on the selected server before a full experiment.
+
+## arXiv-CS-2019
+
+`arxiv_cs2019` is built from the release files of Clement, Bierbaum, O'Keeffe and
+Alemi, [*On the Use of ArXiv as a Dataset*](https://arxiv.org/abs/1905.00075)
+(MIT licence). With downloads enabled, the
+adapter fetches two files (260 MB) from the
+[v0.2.0 release](https://github.com/mattbierbaum/arxiv-public-datasets/releases/tag/v0.2.0)
+and refuses a file whose SHA-256 digest differs from the registered one. Building the
+graph takes about a minute, and the result is cached beside the release files.
+
+Papers have a primary category `cs.*`, which is also the label. Edges are citations
+between two such papers. A k-core and a class-size rule are alternated until neither
+removes a paper. The year comes from the arXiv identifier. Features are title TF-IDF on
+128 singular directions; vocabulary, document frequencies and directions are fitted on
+titles up to 2016. The official split is chronological: train up to 2016, validation
+2017, test from 2018. It is a different graph from ogbn-arxiv, and its numbers are not
+comparable with ogbn-arxiv tables.
 
 ## GOOD-Arxiv
 

@@ -1,0 +1,11 @@
+swap,description,alternative_gain_milli,alternative_u,registered_gain_milli,registered_u,n,delta_registered_minus_swap_milli,delta_ci_lo_milli,delta_ci_hi_milli,status
+swap_no_row,No per-row budget (H_row = inf),15.08909364153949,0.018395769886273644,17.834337919495145,0.010064700017544713,256,2.745244277955656,2.3607676966498863,3.1297208592614254,MEASURED
+swap_spend_caps,Spend-based caps instead of efficiency placement,,,17.915346916193872,0.010064700017544713,,,,,NOT_RUN
+swap_env_only,Window solved under the envelope only,,,17.915346916193872,0.010064700017544713,,,,,NOT_RUN
+swap_mean_features,Mean-pooled candidate features (not hull-invariant),,,17.915346916193872,0.010064700017544713,,,,,NOT_RUN
+swap_probe_slopes,Probe-loss slopes instead of full-loss slopes,,,17.915346916193872,0.010064700017544713,,,,,NOT_RUN
+swap_sym_005,Symmetric charges at the same budget,3.0143582287537893,0.011633876163163281,17.834337919495145,0.010064700017544713,256,14.819979690741357,13.985569015385325,15.65439036609739,MEASURED
+swap_sym_030,Symmetric charges at 0.3 nats,14.718965947763163,0.011633876163163281,17.834337919495145,0.010064700017544713,256,3.1153719717319803,2.7904276490684286,3.4403162943955325,MEASURED
+swap_global_factors,Global factors only (no interval tube),,,17.915346916193872,0.010064700017544713,,,,,NOT_RUN
+swap_late8,Late-8 acceptance (l >= T-8 only),,,17.915346916193872,0.010064700017544713,,,,,NOT_RUN
+variant_per_depth_radii,Per-depth radii,,,17.915346916193872,0.010064700017544713,,,,,NOT_RUN

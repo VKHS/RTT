@@ -1,0 +1,11 @@
+[02:26:55 +    51.5s] [FT ft_same_labels] step 40/400 loss=0.6897
+[02:27:48 +   104.8s] [FT ft_same_labels] step 80/400 loss=0.6745
+[02:28:42 +   159.3s] [FT ft_same_labels] step 120/400 loss=0.6557
+[02:29:30 +   207.1s] [FT ft_same_labels] step 160/400 loss=0.6484
+[02:30:08 +   244.8s] [FT ft_same_labels] step 200/400 loss=0.6335
+[02:30:39 +   275.4s] [FT ft_same_labels] step 240/400 loss=0.6241
+[02:31:26 +   322.6s] [FT ft_same_labels] step 280/400 loss=0.6061
+[02:32:22 +   379.0s] [FT ft_same_labels] step 320/400 loss=0.6053
+[02:32:48 +   404.9s] [FT ft_same_labels] step 360/400 loss=0.5967
+[02:33:10 +   427.1s] [FT ft_same_labels] step 400/400 loss=0.5795
+[02:33:10 +   427.1s] [TASK] complete in 427.1s

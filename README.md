@@ -1,57 +1,145 @@
 <h1 align="center">Reference-Tail Trust (RTT)</h1>
 
-<p align="center"><b>Certified probability floors for learned updates inside a deployed network</b></p>
+<p align="center"><b>Change the model in production. Keep a guarantee on every prediction.</b></p>
 
 <p align="center">Abdolvahab Khalili Sadaghiani &nbsp;·&nbsp; Linköping University</p>
 
 <p align="center">
   <a href="https://arxiv.org/abs/2609.34904"><img alt="arXiv 2609.34904" src="https://img.shields.io/badge/arXiv-2609.34904-b31b1b.svg"></a>
+  <a href="https://github.com/VKHS/RTT/actions/workflows/tests.yml"><img alt="Tests" src="https://github.com/VKHS/RTT/actions/workflows/tests.yml/badge.svg"></a>
+  <a href="https://colab.research.google.com/github/VKHS/RTT/blob/main/examples/replace_a_model.ipynb"><img alt="Open in Colab" src="https://colab.research.google.com/assets/colab-badge.svg"></a>
   <img alt="Python 3.11+" src="https://img.shields.io/badge/python-3.11%2B-3776ab.svg">
   <img alt="PyTorch 2" src="https://img.shields.io/badge/PyTorch-2.x-ee4c2c.svg">
-  <img alt="Ten dataset and shift profiles" src="https://img.shields.io/badge/profiles-10%20datasets%20%2F%20shifts-257de0.svg">
-  <img alt="Slurm launchers" src="https://img.shields.io/badge/HPC-Slurm%20(Arrhenius)-6a4ce2.svg">
 </p>
+
+A new model is better on average and worse somewhere. RTT lets you serve it anyway:
+
+- **Every prediction keeps a floor.** No class of any item falls below a fixed share of the probability it has today.
+- **Every call has a worst case.** Its average loss can rise by at most the budget you set, whatever the true labels turn out to be.
+- **It holds for any update.** Retrained, fine-tuned, quantised, adapted at test time or simply broken. No labels are needed.
+
+![(a) accuracy per handwritten digit for the model today, the new model and the guarded new model; the new model gets no 8 right; (b) loss increase of the images that get worse, most harmed first; the new model harms single images by up to 9 nats, the guarded one by at most 0.5](docs/figures/measured_replace_a_model.png)
+
+**A replacement that has forgotten the digit 8.** The new model saw over four times as much data and almost no 8. Guarded, it beats both models and still reads the 8s:
+
+| 897 test images | Accuracy | Accuracy on 8s | Log-loss | Most harmed image |
+|---|---:|---:|---:|---:|
+| Model today | 91.1% | 84.1% | 0.315 | |
+| New model | 89.1% | 0.0% | 0.551 | +9.35 nats |
+| **New model, guarded** | **92.2%** | **82.9%** | **0.269** | **+0.50 nats, the limit that was set** |
+
+```bash
+git clone https://github.com/VKHS/RTT && cd RTT
+pip install -e '.[examples]'
+python examples/replace_a_model.py                # this table, in ten seconds on a laptop
+python examples/replace_a_model.py --repeats 20   # the same over 20 random splits
+```
+
+Over 20 random splits the guarded model has the lowest log-loss in all 20 and the highest accuracy in 19.
+
+**Contents.** [Guard your own update](#guard-your-own-update) · [The idea of the paper](#the-idea-of-the-paper-no-second-model-run) · [Measured here](#measured-with-this-repository) · [How it works, in pictures](#how-rtt-works-in-pictures) · [Reported in the paper](#results-reported-in-the-paper) · [The repository](#what-is-in-the-repository) · [Build on it](#build-on-it) · [Citation](#citation)
+
+## Guard your own update
+
+```python
+from rtt import guard
+
+# both predictions as [rows, classes] arrays, NumPy or PyTorch
+served = guard.serve(p_today, p_new, call_budget=0.05, row_budget=0.5)
+
+served.probs                       # return these
+served.worst_case_loss_increase    # at most 0.05 nats, whatever the labels turn out to be
+served.fallback                    # True if the update was unusable: today's model answered
+```
+
+`row_budget = h` keeps every class above `exp(-h)` times its probability today, so `0.5` keeps 61%. `call_budget` is the largest average loss increase you accept for a call. The guard spends that budget where the update claims the most and moves each row as far towards the update as its floor allows.
+
+When labels arrive later, `guard.audit` turns the losses of fresh calls into a bound on the regression rate, and `guard.Monitor` watches a running service:
+
+```python
+watch = guard.Monitor(rate=0.10, tolerance=0.02, level=0.01)
+
+if watch.update(loss_today, loss_served):
+    ...    # more than one call in ten loses over 0.02 nats: go back to today's model
+```
+
+While the agreed rate holds, the alarm goes off with probability at most `level`, however long the service runs.
+
+### An update that breaks while it runs
+
+Test-time adaptation keeps changing a model that is already serving. Here it helps for about a hundred calls, drifts, and collapses when the stream narrows to two classes per call. Unguarded, 58% of the calls get worse by more than 0.02 nats and single calls lose up to 0.9. Guarded, the mean loss improves in both halves of the stream and no call loses more than the 0.05 it was allowed. The monitor raises its alarm on the unguarded model at call 138, long before the collapse.
+
+![(a) loss change per call over 600 calls for an adapted model with and without the guard; the unguarded one drifts and then collapses, and the monitor raises an alarm at call 138; (b) share of calls that lose more than a given amount; the guarded curve ends at the limit of 0.05 nats](docs/figures/measured_stream.png)
+
+Over 20 models and streams the unguarded model ends 0.17 nats worse than today's and sets off the alarm every time. Guarded, it ends 0.03 better, no call loses more than 0.05, and the alarm goes off in the four streams where about a fifth of the later calls lose over 0.02.
+
+More to run: [`collapsing_adaptation.py`](examples/collapsing_adaptation.py) reproduces this in under a minute (`--repeats 20` for the 20 streams), [`replace_a_model.ipynb`](examples/replace_a_model.ipynb) is the digit example as a notebook in which you can try to break the guarantee, and [`in_network.py`](examples/in_network.py) runs the method of the paper inside a small graph network, from training to certificate.
+
+### Questions
+
+**Why not a canary release?** A canary reports the average, after the fact. The floor covers every single prediction before anyone sees it. The two work well together: release the guarded model to a few users first and let the monitor watch.
+
+**Why not average the two models?** An average keeps a floor too, but it spends the budget on all classes alike. On the digits above, over 20 splits, the largest average with the same guarantee has a log-loss of 0.307 and the guard 0.290 (`replace_a_model.py --repeats 20 --average`).
+
+**What does it cost?** Both models run, plus the guard: 11 ms for 1,000 rows of 10 classes, 0.3 s for 1,000 rows of 1,000 classes, on one CPU core. A row can be any distribution over classes, also the next-token distribution of a language model.
+
+**What does a floor give up?** Repairs are limited as well. With `row_budget=0.5`, a class that today's model gives 1% can reach 40% at most. Once the guarded model has proved itself, it can become the next reference.
+
+## The idea of the paper: no second model run
+
+The guard needs both predictions, so the update costs a second full run. [The paper](https://arxiv.org/abs/2609.34904) gives the same guarantee without one, for updates that act *inside* the network. A learned update proposes small changes to internal states. RTT prices each change through the layers that are still to come, which are frozen, and admits what fits the budget. A separate checker then recomputes the whole call and releases it, or serves the unchanged model.
 
 ![RTT at a glance: a schematic call on the left, with learned steps admitted at open depths inside a tube and a checker that releases the adapted prediction or falls back to the incumbent; headline audit numbers on the right](docs/figures/fig00_hero.png)
 
-Research code for [*Reference-Tail Trust: Certified Probability Floors for Learned Updates Inside a Deployed Network*](https://arxiv.org/abs/2609.34904). RTT learns internal proposals, evaluates them against the frozen incumbent's remaining computation, and admits updates subject to uncertainty and probability-floor budgets. A final check determines whether to serve the adapted prediction or return the incumbent for the whole call.
+| | Guarantee on the served prediction $`p^{s}`$ relative to the frozen model $`p^{r}`$ | Type |
+|---|---|---|
+| G1 | Floor for every node and class: $`p^{s}_{ic} \ge e^{-H_{\mathrm{row}}}\,p^{r}_{ic}`$ | Deterministic |
+| G2 | Call budget $`\sum_i w_i\, D_\infty(p^{r}_i \Vert p^{s}_i) \le H^{+}`$: the loss rises by at most $`H^{+}`$ for every label vector | Deterministic |
+| G3 | Ceiling for every node and class: $`p^{s}_{ic} \le 1 - e^{-H_{\mathrm{row}}}(1 - p^{r}_{ic})`$ | Deterministic |
+| G4 | $`\Pr(d^{\mathrm{own}} > \zeta) \le u`$: a bound on how often a call regresses, for the mixture, each component and a stress test | Statistical |
+| G5 | A lower bound on the mean gain that is valid at any time, and a bound on the rate of negative flips | Statistical |
+| G6 | Slope coverage implies $`d^{\mathrm{own}} \le 0`$, so $`\Pr(d^{\mathrm{own}} > 0) \le \delta_{\mathrm{cov}}`$ | Design |
 
-The repository contains separate experiment interfaces for all nine benchmark families in the supplied manuscript. GOOD-Arxiv degree and time shifts have distinct interfaces, giving **ten dataset/shift directories**. The manuscript's Appendices A–H were included in the supplied PDF. Source provenance is recorded in [SOURCE_PROVENANCE.json](SOURCE_PROVENANCE.json).
+G1–G3 hold for any update and any labels, given valid enclosures of the remaining layers and sound arithmetic; the checker computes in float64 with explicit margins. G4–G6 hold for fresh calls from the registered generator (Table 1 of the paper).
 
-**Contents.**
-[How RTT works](#how-rtt-works) ·
-[Guarantees](#guarantees-on-the-served-prediction) ·
-[One call, step by step](#one-call-step-by-step) ·
-[Why the prices compose](#why-the-prices-compose) ·
-[Prices by depth](#prices-and-admissible-depths) ·
-[Floors and the frontier](#probability-floors-and-the-output-frontier) ·
-[Protocol](#from-fitting-to-the-final-audit) ·
-[Reported results](#results-reported-in-the-paper) ·
-[Repository map](#repository-map) ·
-[Install and run](#install-and-run-a-local-execution-check) ·
-[Figures](#regenerating-the-figures) ·
-[Citation](#citation)
+## Measured with this repository
 
-## How RTT works
+**A real citation graph, audited end to end.** [arXiv-CS-2019](experiments/arxiv_cs2019/) holds 7,551 computer-science papers and 66,638 citations. A 32-step graph network is trained on papers up to 2016 and frozen, the uncertainty is calibrated on 2017, and papers of 2018 are audited once, with shifted degrees, stale caches, noisy features and missing citations. The settings were committed before the audit. Every policy with a guarantee has the same budgets: 0.05 nats per call and 1 nat per paper.
 
-A deployed network, the *incumbent*, stays frozen. At call time a learned proposal suggests changes to its internal states. RTT admits a change only when its worst-case effect on cross-entropy, computed through the incumbent's own remaining layers, fits a per-call budget. A checker then recomputes the executed trajectory: the adapted prediction is released when every predicate holds, and the incumbent is served for the whole call otherwise.
+![(a) forest plot of the mean gain of thirteen policies: guarded fine-tuning 29.6, one-pass corrector 22.2, RTT 17.9, unguarded fine-tuning up to 49.1; (b) the loss increase that the worst labels could cause: at most 50 for every guaranteed policy, 220 to 1,900 for fine-tuned models without a guard; (c) gain by call size: RTT falls to zero in calls of 64 papers, the others keep theirs; (d) share of calls that get worse: 28% for the corrector at 64 papers, 0.2% for RTT](docs/figures/measured_arxiv_cs2019.png)
+
+| 768 calls of 512 papers | Gain, 10⁻³ nats [95% CI] | Calls that get worse | Largest loss under the worst labels, nats |
+|---|---:|---:|---:|
+| RTT | 17.9 [17.4, 18.5] | 3 | 0.047 |
+| RTT + corrector | 15.1 [14.4, 15.9] | 38 | 0.050 |
+| One-pass corrector | 22.2 [21.4, 22.9] | 10 | 0.050 |
+| Trust region | 5.1 [5.0, 5.2] | 0 | 0.005 |
+| Fine-tuned (PCT), guarded (400 other calls) | 29.6 [28.6, 30.7] | 0 | 0.050 |
+| Fine-tuned (PCT), no guard | 49.1 [48.0, 50.2] | 0 | 0.973 |
+| Fine-tuned, no guard | 34.7 [33.1, 36.3] | 72 | 1.941 |
+
+A call gets worse when its loss rises by more than 0.002 nats. PCT is positive-congruent training, which keeps the answers that today's model gets right.
+
+- **Every certificate held.** RTT released all 1,728 calls of the audit at the first check. A second run of the frozen network, made only for this comparison, found every one of them inside its certificate. The checker also rejected all 20,000 planted violations.
+- **The guard around a fine-tuned model gains the most** of all policies with a guarantee, and needs two model runs. With one run, the one-pass corrector gains more than RTT, and RTT has fewer calls that get worse.
+- **RTT declines when the evidence is thin.** In calls of 64 papers it changes 6 of 400 and makes one worse. The corrector makes 28% of them worse.
+- **No speed advantage here.** On one CPU core RTT takes 3.3 times as long as the frozen network, the guard 2.1 times. The 1.42 times of the paper is for a GPU and has not been measured with this repository.
+
+This is one graph, one training run and 1,100 audited papers. Read the differences between policies, not the absolute values: on the other half of the 2018 papers, used for development, RTT gained 28 and the corrector 36. [The records, all tables and what did not work](results/arxiv_cs2019/) are in the repository.
+
+```bash
+bash experiments/arxiv_cs2019/run_native.sh outputs/cs2019     # the whole study, about four hours on two CPU cores
+```
+
+## How RTT works, in pictures
+
+Every formula in these figures is mapped to its function in [the method document](docs/NATIVE_ARXIV_METHOD.md).
+
+### Inside the network
 
 ![Architecture: (a) the 32-step incumbent with frozen depths 0 to 15, contract depths 16 to 27, window depths 28 to 30 and terminal depth 31, each with its price; (b) the five-stage admission pipeline at one open depth](docs/figures/fig01_architecture.png)
 
 **Figure 1.** (a) The incumbent is a 32-step tanh diffusion (Eq. 5). Steps may enter only at depths 16–31, and the price of a step depends on the depth zone. (b) At an open depth a learned proposal offers two candidate moves per row. Trimming, a candidate hull, support-function features, slope and uncertainty heads and a priced robust step (Eq. 12) decide how much of it to admit.
-
-### Guarantees on the served prediction
-
-| ID | Statement about the served prediction $`p^{s}`$ | Type | Unit |
-|---|---|---|---|
-| G1 | Per-node, per-class floor $`p^{s}_{ic} \ge e^{-H_{\mathrm{row}}}\,p^{r}_{ic}`$ | Deterministic | Node |
-| G2 | Call budget $`\sum_i w_i\, D_\infty(p^{r}_i \Vert p^{s}_i) \le H^{+}`$, so the loss rises by at most $`H^{+}`$ for every label vector | Deterministic | Call |
-| G3 | Class ceiling $`p^{s}_{ic} \le 1 - e^{-H_{\mathrm{row}}}(1 - p^{r}_{ic})`$ | Deterministic | Node |
-| G4 | $`\Pr(d^{\mathrm{own}} > \zeta) \le u`$ for the mixture, each component and the stress test | Statistical | Call |
-| G5 | Anytime-valid lower bound on $`\mathbb{E}[-d^{\mathrm{own}}]`$; negative-flip rate at most $`u_{\mathrm{node}}`$ | Statistical | Call, node |
-| G6 | Slope coverage implies $`d^{\mathrm{own}} \le 0`$, so $`\Pr(d^{\mathrm{own}} > 0) \le \delta_{\mathrm{cov}}`$ | Design | Call |
-
-G1–G3 hold for any proposal and any labels, given valid continuation enclosures and sound arithmetic. G4–G5 hold for independent episodes of the registered generator, and G6 for exchangeable episodes with a fixed member or selection-valid calibration (Table 1 of the paper). The checks in this repository recompute in float64 with explicit margins; [Implementation scope](#implementation-scope) states what they do and do not establish.
 
 ### One call, step by step
 
@@ -83,7 +171,8 @@ G1–G3 hold for any proposal and any labels, given valid continuation enclosure
 
 **Figure 6.** The ogbn-arxiv protocol (Section 3.5, Appendix D and Table 17). Every stage freezes an artifact that records the hashes of its inputs, and the final report requires each predetermined call index exactly once.
 
-**Registered configuration** (Table 7 of the paper):
+<details>
+<summary><b>Registered configuration</b> (Table 7 of the paper)</summary>
 
 | Symbol | Meaning | Value |
 |---|---|---|
@@ -102,9 +191,11 @@ G1–G3 hold for any proposal and any labels, given valid continuation enclosure
 | $`\Vert W\Vert_2,\ \bar L,\ \bar L_{\mathrm{int}}`$ | transport norm, global and interval one-step factors | 1.60, 1.386, 1.107 (gate 1.206) |
 | $`\Gamma_\Delta`$ | pairwise head diameter | 5.21 |
 
+</details>
+
 ## Results reported in the paper
 
-The figures in this section plot values reported in [arXiv:2609.34904](https://arxiv.org/abs/2609.34904); every value, with its table, is listed in the `PAPER` dictionary of [`make_figures.py`](docs/figures/make_figures.py). This repository does not regenerate them: the original weights and run records are not part of it (see [Implementation scope](#implementation-scope)). Gains are in $`10^{-3}`$ nats per call unless stated.
+These figures plot the values reported in [arXiv:2609.34904](https://arxiv.org/abs/2609.34904) for ogbn-arxiv and twelve further settings; every value, with its table, is in the `PAPER` dictionary of [`make_figures.py`](docs/figures/make_figures.py). [EVIDENCE.md](docs/EVIDENCE.md) lists, claim by claim, what this repository has measured itself. Gains are in $`10^{-3}`$ nats per call unless stated.
 
 ![(a) forest plot of mean gain with 95% intervals for every registered comparison on ogbn-arxiv; (b) gain against the call regression bound; (c) gain against latency](docs/figures/fig07_main_results.png)
 
@@ -130,211 +221,34 @@ The figures in this section plot values reported in [arXiv:2609.34904](https://a
 
 **Figure 12.** Checker evidence, training cost and the full compute ledger (Tables 18, 8 and 17b).
 
-## Repository map
+## What is in the repository
 
 ![Entry points, orchestration, the shared reference-tail engine and the native trajectory-tube backend, run artifacts, and checks and documentation](docs/figures/fig13_repo_map.png)
 
 **Figure 13.** How the code is organised. The shared engine runs all ten dataset profiles through the actual frozen continuation of each architecture; the native backend implements the ogbn-arxiv trajectory tube.
 
-## Implementation scope
-
-There are two explicitly named execution paths:
-
-| Path | Entry point | Computation |
-|---|---|---|
-| Native arxiv trajectory tube | `experiments/ogbn_arxiv/run_native.py` and `run_native.sh` | The 32-step tanh-diffusion reference, interval factors, backward contracts, short windows, exact affine terminal price, independent trajectory checks, and the registered corruption-mixture protocol. Its implementation is organized under `src/rtt/core/`. |
-| Shared exact reference tail | Each dataset's `run.py` and `run.sh` | The actual graph, convolutional, tabular, or molecular continuation is evaluated for candidate admission. Joint physical uncertainty, sequential calibration, call/row budgets, a finite-step remainder, and an independent endpoint replay are implemented in `src/rtt/`. |
-
-The second path makes the different architectures executable without applying tanh-specific bounds to unrelated networks. It performs additional reference-tail evaluations and **does not establish the native path's fast-execution claims**. Its non-image profiles use the loaded deployment graph/domain; they do not silently inherit the native arxiv corruption generator.
-
-Fitting uses proposal warm starts followed by admission-head fitting on executed-prefix trajectories. Implicit differentiation through the paper's KKT system is not implemented. Numerical checks use floating-point computation and conservative margins; they are research checks, not a verified directed-rounding proof. Original trained weights and original run records were not available, and no paper accuracy, gain, or latency is presented as a newly reproduced result. The method documents identify the exact implemented calculations and the choices left unspecified by the manuscript.
-
-## Separate datasets
-
-Every directory below contains its own `config.json`, `run.py`, `run.sh`, and `README.md`. Each configuration is complete and can be frozen independently. Loaders, task losses, masks, and split rules are dataset-specific; the RTT engine is shared.
-
-| Directory under `experiments/` | Task and deployment setting | Default reference | Primary metric |
-|---|---|---|---|
-| [ogbn_arxiv](experiments/ogbn_arxiv/) | Citation-node classification; real publication-year allocation | Tanh diffusion, 32 steps | Accuracy |
-| [good_arxiv_degree](experiments/good_arxiv_degree/) | GOOD degree/covariate shift | GCNII | Accuracy |
-| [good_arxiv_time](experiments/good_arxiv_time/) | GOOD time/concept shift | Smooth GRAND diffusion | Accuracy |
-| [twitch](experiments/twitch/) | Cross-graph binary classification | APPNP | ROC-AUC |
-| [facebook100](experiments/facebook100/) | Cross-university node classification | GCNII | Accuracy |
-| [elliptic](experiments/elliptic/) | Temporal illicit/licit transaction classification | Smooth GRAND diffusion | Illicit-positive F1 |
-| [ogbn_products](experiments/ogbn_products/) | Product-node classification | Tanh diffusion | Accuracy |
-| [imagenet_c](experiments/imagenet_c/) | Severity 3 across 15 corruptions | Actual ResNet-50; last four bottleneck blocks with Tent proposals | Top-1 accuracy |
-| [acs_income](experiments/acs_income/) | California-to-five-state tabular transfer | Residual tanh MLP | Accuracy |
-| [ogbg_molpcba](experiments/ogbg_molpcba/) | Molecular graphs; 128 masked binary assays | Bond-aware GIN | Macro average precision |
-
-Seven additional complete configurations live in the relevant `variants/` directories: arxiv APPNP, GraphSAGE-2 and GCN-3; molecular contractive diffusion, centered GIN, GIN with a virtual node, and a scaffold-group protocol requiring a real scaffold manifest. There are **17 full configurations**, each resolvable as `full`, `pilot`, or `smoke`.
-
-The configurations record reconstruction choices such as cross-graph domains, ACS year/states, broad-model widths, optimization settings, and molecular regression tolerance. These values were not uniquely recoverable from the supplied manuscript. Consult the dataset README before interpreting an experiment as a comparison with a paper table.
-
-## Install and run a local execution check
-
-Python 3.11 or newer is required. Run commands from the repository root. Select a PyTorch build appropriate to the machine before installing the package. A CPU development environment can be created as follows:
-
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install --upgrade pip
-python -m pip install torch==2.12.1 --index-url https://download.pytorch.org/whl/cpu
-python -m pip install -e '.[data,dev]'
-
-python experiments/ogbn_arxiv/run.py run --profile smoke \
-  --run-dir outputs/ogbn_arxiv/smoke --device cpu
-```
-
-`smoke` executes real training, checkpointing, calibration, selection, auditing, and prediction logic on small generated fixtures. It does not download a benchmark or pretrained weights. Image smoke checks use the actual ResNet-50 structure on small images. A small conformal sample often produces an infinite uncertainty radius, which conservatively closes admission; `NO_MEMBER_SELECTED` and an incumbent-only audit can be valid completed outcomes.
-
-To run another dataset's execution check, change the directory name:
-
-```bash
-python experiments/ogbg_molpcba/run.py run --profile smoke \
-  --run-dir outputs/ogbg_molpcba/smoke --device cpu
-```
-
-The installed command exposes the same interface:
-
-```bash
-rtt --list-datasets
-rtt inspect --config experiments/ogbn_arxiv/config.json --profile full
-rtt --help
-```
-
-The source distribution and repository archive include experiment configurations and shell scripts. The wheel installs the Python package and `rtt` command; supply a configuration path when using the wheel independently of the repository.
-
-## Prepare real data and run a pilot
-
-Read [DATA_SOURCES.md](docs/DATA_SOURCES.md) and the dataset-specific README first. OGB and Folktables have supported upstream download paths; other datasets require documented local files. ImageNet data and pretrained weights are separate inputs. Missing real data produces an error; it is never silently replaced with a synthetic fixture.
-
-For ogbn-arxiv:
-
-```bash
-python experiments/ogbn_arxiv/run.py prepare --download \
-  --data-root data/ogbn_arxiv --run-dir outputs/ogbn_arxiv/prepared
-
-python experiments/ogbn_arxiv/run.py run --profile pilot \
-  --data-root data/ogbn_arxiv --run-dir outputs/ogbn_arxiv/pilot --device cuda
-```
-
-`prepare` validates and fingerprints data and creates the label-role protocol. The example uses a separate preparation run because the pilot and full profiles have different frozen configurations. `pilot` uses real data with reduced fitting and audit counts; it is a resource and execution check. `full` uses the complete declared configuration and a 2,048-call final audit. Full reference-tail work can be expensive, especially for large graphs and image batches; inspect the pilot's memory, timings, inactive depths, and statistical decisions before the full run.
-
-Use a new run directory after changing scientific settings. Relative dataset option paths and model checkpoint paths resolve against the selected data root; see the input contract for the exact fields.
-
-## Stages, predictions, and metrics
-
-The shared pipeline is:
-
-1. `prepare`: validate data, record its identity, and allocate disjoint label roles.
-2. `train`: fit/freeze the incumbent, temperature, proposal, admission heads, and matched output corrector.
-3. `calibrate`: process each registered member depth by depth with earlier radii frozen.
-4. `select`: evaluate the fixed ordered menu on the separate selection allocation.
-5. `audit`: evaluate the frozen policy using predetermined call indices, optionally in shards.
-6. `report`: require the complete committed audit and generate summaries.
-
-`run` performs these stages locally in order and skips completed stages only after their frozen inputs are checked. Individual stage commands accept the same configuration/profile/run arguments. Audit labels are read after label-free serving to calculate outcomes. Serving rejects a batch containing labels.
-
-For an existing completed smoke run:
-
-```bash
-python experiments/ogbn_arxiv/run.py predict --profile smoke \
-  --run-dir outputs/ogbn_arxiv/smoke \
-  --output outputs/ogbn_arxiv/smoke_prediction
-```
-
-The prediction artifact contains item IDs, logits, and normalized log probabilities. For molecules, probabilities have shape `[graphs, 128, 2]`, representing two outcomes per independent assay; missing assays remain masked.
-
-Audit summaries average per-episode metrics. A mean of batch AP values is not whole-population AP. Use the separate `evaluate` command to collect predictions across an official split and compute pooled metrics:
-
-```bash
-python experiments/ogbg_molpcba/run.py evaluate --profile full \
-  --data-root data/ogbg_molpcba --run-dir outputs/ogbg_molpcba/full \
-  --split test --batch-size 64 --device cuda \
-  --output outputs/ogbg_molpcba/official_test
-```
-
-This evaluation is labeled separately and records its population and batch size. It is not an independent confirmatory sample if it overlaps a previously used custom audit population. The [protocol guide](docs/DATASET_PROTOCOLS.md) explains chronology, image identity grouping, missing labels, scaffold groups, and the statistical reporting rules.
-
-## Run on Arrhenius
-
-The launchers preserve the supplied settings:
-
-| Property | Value |
+| Path | Content |
 |---|---|
-| Compute project | `naiss2025-5-643-gpu` |
-| Storage project | `naiss2025-6-428` |
-| Base path | `/nobackup/proj/disk/naiss2025-6-428/from-alvis/tnnls` |
-| Virtual environment | `<base>/code/venv_arrhenius_gh200` |
-| Build module | `GPU/buildenv-nvhpc/25.9-cu13.0` |
-| Python module | `GPU/Python/3.13.5-bare-gcc-2025b-eb` |
-| Default numerical worker | One GPU, 16 CPUs, `gpu` partition |
+| [`src/rtt/guard.py`](src/rtt/guard.py) | The guard for any two classifiers, in one file |
+| [`src/rtt/core/`](src/rtt/core/) | The in-network engine: prices, admission, checker, calibration and audit |
+| [`src/rtt/`](src/rtt/) | A second engine that prices steps by running the remaining layers, for APPNP, GCNII, GRAND, GIN, ResNet-50 and an MLP |
+| [`experiments/`](experiments/) | Eleven dataset profiles, each with its own configuration, launcher and notes |
+| [`results/`](results/) | Records, tables and summaries measured with this code |
+| [`docs/`](docs/) | [Evidence for every claim](docs/EVIDENCE.md) · [method and equations](docs/NATIVE_ARXIV_METHOD.md) · [running the experiments](docs/REPRODUCING.md) · [data sources](docs/DATA_SOURCES.md) · [protocols](docs/DATASET_PROTOCOLS.md) · [clusters](docs/ARRHENIUS.md) |
 
-Place the repository in the code area, then run:
-
-```bash
-bash scripts/setup_arrhenius.sh
-# Wait for the submitted environment check to finish successfully.
-bash experiments/ogbn_arxiv/run.sh smoke
-bash experiments/ogbn_arxiv/run.sh prepare
-bash experiments/ogbn_arxiv/run.sh pilot
-```
-
-Each dataset uses its own cache/output namespace. The scheduler freezes source and configuration files, submits dependent jobs, commits stage receipts, and preserves original audit indices on infrastructure resume. It rejects changed inputs, active duplicate submissions, and automatic retries of recorded scientific failures. `status` and `resume` take the printed absolute run directory. See [ARRHENIUS.md](docs/ARRHENIUS.md) for resource overrides, real-data prerequisites, full runs, logs, and the separate native arxiv commands. Local validation uses mocked Slurm; GH200 execution and performance require a real server run.
-
-## Repository organization
-
-| Location | Responsibility |
-|---|---|
-| `experiments/<dataset>/` | Independent configuration, Python and shell entry points, data/run instructions |
-| `src/rtt/datasets/` | Validated raw-data adapters, portable interchange format, dataset identity |
-| `src/rtt/models.py`, `tent.py` | Actual reference architectures and independent-call Tent proposal |
-| `src/rtt/adaptation.py`, `losses.py`, `frontier.py` | Proposals, physical geometry, admission, task losses, floor allocation |
-| `src/rtt/training.py`, `protocol.py`, `experiment.py` | Fitting, label roles, calibration, frozen artifacts, selection and evaluation |
-| `src/rtt/cli.py`, `hpc.py` | Local stage interface and Slurm orchestration |
-| `src/rtt/core/` | Modular native arxiv trajectory-tube implementation |
-| `scripts/`, `requirements/` | Setup, submission, repository checks, dependency profiles |
-| `tests/`, `validation/` | Mathematical, model, data, lifecycle and launcher checks; captured validation evidence |
-| `docs/` | Method, data, protocol, architecture and server documentation |
-| `.github/workflows/tests.yml` | CPU test/build workflow for pushes and pull requests |
-
-The top-level original Python and shell filenames remain compatibility entry points. They call the modular native implementation and retain its own configuration and output layout.
-
-## Verification and development
+The profiles cover [ogbn-arxiv](experiments/ogbn_arxiv/), [arXiv-CS-2019](experiments/arxiv_cs2019/), [GOOD-Arxiv degree](experiments/good_arxiv_degree/) and [time](experiments/good_arxiv_time/), [Twitch](experiments/twitch/), [Facebook-100](experiments/facebook100/), [Elliptic](experiments/elliptic/), [ogbn-products](experiments/ogbn_products/), [ImageNet-C](experiments/imagenet_c/), [ACSIncome](experiments/acs_income/) and [ogbg-molpcba](experiments/ogbg_molpcba/). Each runs end to end on a small generated fixture without any download:
 
 ```bash
-python scripts/check_repository.py
-python -m pytest -q tests
-python -m build --no-isolation
-python scripts/check_repository.py --archives dist
+python experiments/ogbg_molpcba/run.py run --profile smoke --run-dir outputs/smoke --device cpu
 ```
 
-Tests exercise mathematical prices and fallbacks, all model families, raw-file adapters, label-role integrity, real nonzero internal admissions, ReLU-kink remainders, masked molecular tasks, all ten synthetic end-to-end pipelines, and both Slurm launch paths. They do not download the full benchmarks or submit server jobs. The exact local environment, results, and limits are recorded in [validation/VALIDATION.md](validation/VALIDATION.md).
+## Build on it
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) before changing frozen-run semantics. `SHA256SUMS` records the delivered source snapshot. Generated runs, data, environments, caches, checkpoints, and build output are excluded by `.gitignore`.
+- **Bring your own update.** Any module that suggests two displacements per node works, and the certificate holds for it from the first try. [The guide](docs/EXTENDING.md) has a tested template of 15 lines.
+- **Pick something from the [roadmap](docs/ROADMAP.md).** It starts with small, self-contained items: a JAX guard, a scikit-learn wrapper, multi-label floors.
+- **Report a run,** whether RTT wins or loses: open a *Result on a new dataset, model or proposal* issue.
 
-## Method and provenance
-
-- [Shared reference-tail method and implementation map](docs/METHOD_SPECIFICATION.md)
-- [Native arxiv trajectory-tube method](docs/NATIVE_ARXIV_METHOD.md)
-- [Dataset sources and local file formats](docs/DATA_SOURCES.md)
-- [Dataset protocols and statistical interpretation](docs/DATASET_PROTOCOLS.md)
-- [Arrhenius setup and submission](docs/ARRHENIUS.md)
-- [Figure generator](docs/figures/make_figures.py)
-- [Citation metadata](CITATION.cff)
-
-The paper ([arXiv:2609.34904](https://arxiv.org/abs/2609.34904)) is the primary method source. Dataset and software documentation links are collected beside the corresponding input contracts. Cite the paper and identify the backend, configuration, data allocation, and actual software environment when reporting new experimental results.
-
-## Regenerating the figures
-
-Every figure in this README is drawn by one script from numbers that are either computed in the script or reported in the paper:
-
-```bash
-python docs/figures/make_figures.py            # all fourteen figures
-python docs/figures/make_figures.py --only 03  # one figure, by number
-```
-
-It needs only `numpy`, `scipy` and `matplotlib`, which are package dependencies, and uses the Inter typeface when it is installed. Reported values live in the `PAPER` dictionary with their table numbers; the computed panels (Figure 3, Figure 4(b–c), Figure 5 and the schematic in the banner) use fixed seeds or closed forms and reproduce exactly. File `figNN_*.png` is Figure NN, and `fig00_hero.png` is the banner.
+Questions and ideas are welcome in the [issues](https://github.com/VKHS/RTT/issues). If RTT is useful to you, a star helps others find it.
 
 ## Citation
 

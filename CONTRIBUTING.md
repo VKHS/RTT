@@ -1,9 +1,13 @@
 # Contributing
 
-Contributions should preserve the distinction between the method, its numerical
-implementation, and measured evidence. Changes to a dataset, split, sampling
-unit, learned component or checking backend should be visible in configuration
-and documentation.
+Contributions of every size are welcome: a new proposal, a dataset, a port of the
+guard, a clearer sentence, or a run that shows where RTT loses. The
+[roadmap](docs/ROADMAP.md) lists open work with the smallest items first, and
+[EXTENDING.md](docs/EXTENDING.md) shows how to plug in a new update.
+
+Keep the method, its numerical implementation and measured evidence apart.
+Changes to a dataset, split, sampling unit, learned component or checking backend
+should be visible in configuration and documentation.
 
 ## Development setup
 
@@ -13,7 +17,7 @@ PyTorch wheel first; for CPU development:
 ```bash
 python -m venv .venv
 source .venv/bin/activate
-python -m pip install torch==2.12.1 --index-url https://download.pytorch.org/whl/cpu
+python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
 python -m pip install -e '.[data,dev]'
 python scripts/check_repository.py
 python -m pytest -q tests
@@ -58,7 +62,8 @@ claims must identify the hardware, backend, workload and timing boundaries.
 Use a new run directory when changing scientific settings. Resume is for the same
 frozen experiment and must preserve task indices and seeds. Keep raw data,
 licensed image archives, private checkpoints and large generated results outside
-the source repository. Commit only selected, documented validation evidence.
+the source repository. Finished studies go into `results/` through
+`scripts/export_results.py`, which leaves checkpoints and machine paths behind.
 
 A pull request should explain the concrete issue, changed behavior, affected
 datasets, tests run and any remaining limitations. The repository's CI workflow

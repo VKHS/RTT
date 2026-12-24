@@ -99,6 +99,17 @@ overrides. For example, on a new full native run:
 RTT_CONFIG="$PWD/configs/arxiv.json" bash experiments/ogbn_arxiv/run_native.sh full
 ```
 
+[configs/arxiv_recommended.json](../../configs/arxiv_recommended.json) adds the settings that worked best on
+[arXiv-CS-2019](../arxiv_cs2019/): the frontier proposal at the last depth, whose price is exact, and a
+decaying step size for every learned part. They were chosen on development calls of that graph and have
+not been measured on ogbn-arxiv. Run `pilot` first. To measure what deeper steps add, set `open_first` to 16
+and `proposal_kind` to `bank` or `adapter`, and read three things in the report: the interval factors by
+depth, the share of calls that release, and the trust shares, which show where the budget is spent.
+
+```bash
+RTT_CONFIG="$PWD/configs/arxiv_recommended.json" bash experiments/ogbn_arxiv/run_native.sh pilot
+```
+
 Keep native and generic runs in separate directories: they intentionally have
 different frozen configurations, artifact layouts and compute profiles.
 

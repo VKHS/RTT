@@ -1,0 +1,5 @@
+gamma,U_RTT_hat,U_cert_tilde,U_out,U_reach_tilde,note
+0.0,0.0,0.0,0.0007945955700830076,0.0,"NOT_COMPUTED (I, E, chi, Upsilon require information-restricted conditional expectations; see Appendix E caveats)"
+0.1,0.0,2.4289106403722005e-06,0.00100217630470988,2.4289106403722005e-06,"NOT_COMPUTED (I, E, chi, Upsilon require information-restricted conditional expectations; see Appendix E caveats)"
+0.3,0.0,1.3836155720640622e-07,0.008461532068914762,1.3836155720640622e-07,"NOT_COMPUTED (I, E, chi, Upsilon require information-restricted conditional expectations; see Appendix E caveats)"
+0.5,0.0,3.6200545625717383e-05,0.02218713553660562,3.6200545625717383e-05,"NOT_COMPUTED (I, E, chi, Upsilon require information-restricted conditional expectations; see Appendix E caveats)"

@@ -1,0 +1,7 @@
+implementation,certified_mean_milli,half_width_milli
+registered bets tuned to N,17.241883797255692,0.6734631189381813
+horizon-free sequence,17.117995816831005,0.7973510993628669
+approximate Kelly,16.94394215218923,0.9714047640046429
+hedged capital (delta/2),17.158314345479745,0.7570325707141266
+normal interval (not finite-sample valid),17.46506072215398,0.4502861940398929
+Gaussian first-order width,,0.6700818761625854

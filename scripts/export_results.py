@@ -8,6 +8,7 @@ What it writes:
 * ``calls/*.csv.gz``  one line per call and policy, every scalar the evaluator recorded;
 * ``tables/*.csv``    the tables of the report stage;
 * ``training/*.txt``  the training log of every fitted part, without machine paths;
+* ``TABLES.md``       readable tables, computed from the call records;
 * ``radii.json``, ``placement.json``, ``config.json``, ``environment.json``, ``summary.json``.
 
 Checkpoints, caches and machine paths stay outside. The export is a pure function of the
@@ -23,6 +24,8 @@ import json
 from pathlib import Path
 import re
 import shutil
+
+import summarise_results
 
 DROP = {"certificate_status", "timing_convention", "status", "stage"}
 ORDER = ["pool", "component", "index", "call_id", "nq", "policy", "kind", "gain", "down", "regress", "acc_r", "acc_s",
@@ -57,6 +60,10 @@ def write_gz(path: Path, rows: list[dict]) -> None:
         stream.write(text.getvalue().encode())
 
 
+def copy_csv(source: Path, target: Path) -> None:
+    target.write_bytes(source.read_bytes().replace(b"\r\n", b"\n"))
+
+
 def write_json(path: Path, value) -> None:
     path.write_text(json.dumps(value, indent=1, sort_keys=True) + "\n")
 
@@ -80,7 +87,7 @@ def without_paths(value):
     return value
 
 
-def export(suite: Path, out: Path, commit: str) -> None:
+def export(suite: Path, out: Path, commit: str, call_size_commit: str | None = None) -> None:
     report = load(suite / "900_REDUCE/summary.json")
     if report["audit_completeness"]["status"] != "COMPLETE":
         raise SystemExit("the audit is incomplete; finish the suite first")
@@ -107,10 +114,10 @@ def export(suite: Path, out: Path, commit: str) -> None:
     (out / "tables").mkdir()
     for table in sorted((suite / "900_REDUCE/tables").glob("*.csv")):
         if len(table.read_text().strip().splitlines()) > 1:
-            shutil.copyfile(table, out / "tables" / table.name)
+            copy_csv(table, out / "tables" / table.name)
 
     if (suite / "097_CALL_SIZE/call_size.csv").exists():
-        shutil.copyfile(suite / "097_CALL_SIZE/call_size.csv", out / "tables/call_size.csv")
+        copy_csv(suite / "097_CALL_SIZE/call_size.csv", out / "tables/call_size.csv")
 
     (out / "training").mkdir()
     for log in sorted(suite.glob("logs/*.out")):
@@ -120,7 +127,7 @@ def export(suite: Path, out: Path, commit: str) -> None:
             (out / "training" / f"{log.stem}.txt").write_text("\n".join(lines) + "\n")
     for table in sorted(suite.glob("0[1-5]0_*/runs/*/RESULT/*.csv")):
         task = table.parents[1].name.split("_", 1)[1]
-        shutil.copyfile(table, out / "training" / f"{table.parents[3].name[4:].lower()}__{task}__{table.name}")
+        copy_csv(table, out / "training" / f"{table.parents[3].name[4:].lower()}__{task}__{table.name}")
 
     write_json(out / "radii.json", {f.stem.split("__", 1)[1]: without_paths(load(f))
                                     for f in sorted(suite.glob("ARTIFACTS/radii_native__*.json"))
@@ -128,12 +135,15 @@ def export(suite: Path, out: Path, commit: str) -> None:
     write_json(out / "placement.json", without_paths(load(suite / "ARTIFACTS/registry_native.json")))
     write_json(out / "config.json", without_paths(load(suite / "000_MANIFEST/rtt_config.json")))
     system = without_paths(load(next(iter(sorted(suite.glob("080_AUDIT/runs/*/RESULT/system.json"))))))
-    write_json(out / "environment.json", {"commit": commit, **{k: system.get(k) for k in
+    later = {"call_size_commit": call_size_commit} if call_size_commit else {}
+    write_json(out / "environment.json", {"commit": commit, **later, **{k: system.get(k) for k in
                ("python", "torch", "numpy", "platform", "machine", "device")}})
     report["checker"] = load(suite / "900_REDUCE/tables/table18_checker.json")
     if isinstance(report.get("per_node"), dict):
         report["per_node"].pop("inspected_node_ids", None)
     write_json(out / "summary.json", without_paths(report))
+
+    summarise_results.main([out])
 
     for file in out.rglob("*"):
         if file.is_file() and file.name != "README.md":
@@ -147,8 +157,9 @@ def main(argv=None) -> None:
     parser.add_argument("--suite", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--commit", required=True, help="commit of the code that ran the suite")
+    parser.add_argument("--call_size_commit", help="commit of the code that ran scripts/audit_call_size.py, if another")
     args = parser.parse_args(argv)
-    export(args.suite, args.out, args.commit)
+    export(args.suite, args.out, args.commit, args.call_size_commit)
     for file in sorted(args.out.rglob("*")):
         if file.is_file():
             print(f"{file.stat().st_size:>10,}  {file}")
