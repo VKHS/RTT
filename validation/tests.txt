@@ -1,24 +1,24 @@
 ........................................................................ [ 15%]
 ........................................................................ [ 31%]
-..........................................................s............. [ 47%]
+............................................................s........... [ 47%]
 ........................................................................ [ 63%]
 ........................................................................ [ 79%]
 ........................................................................ [ 95%]
-....................                                                     [100%]
+......................                                                   [100%]
 =============================== warnings summary ===============================
 tests/test_architecture_study.py::test_study_runs_from_training_to_its_table
-  /tmp/RTT/src/rtt/models.py:91: UserWarning: Sparse invariant checks are implicitly disabled. Memory errors (e.g. SEGFAULT) will occur when operating on a sparse tensor which violates the invariants, but checks incur performance overhead. To silence this warning, explicitly opt in or out. See `torch.sparse.check_sparse_tensor_invariants.__doc__` for guidance.  (Triggered internally at /__w/pytorch/pytorch/aten/src/ATen/Context.cpp:953.)
+  /tmp/RTT/src/rtt/models.py:93: UserWarning: Sparse invariant checks are implicitly disabled. Memory errors (e.g. SEGFAULT) will occur when operating on a sparse tensor which violates the invariants, but checks incur performance overhead. To silence this warning, explicitly opt in or out. See `torch.sparse.check_sparse_tensor_invariants.__doc__` for guidance.  (Triggered internally at /__w/pytorch/pytorch/aten/src/ATen/Context.cpp:953.)
     return torch.sparse_coo_tensor(indices, weight, (n, n), device=reference.device,
 
 tests/test_cone_calibration.py::test_covered_calls_never_lose_whatever_the_covariance_says
-  /tmp/RTT/src/rtt/core/environment.py:147: UserWarning: Sparse CSR tensor support is in beta state. If you miss a functionality in the sparse tensor support, please submit a feature request to https://github.com/pytorch/pytorch/issues. (Triggered internally at /__w/pytorch/pytorch/aten/src/ATen/SparseCsrTensorImpl.cpp:49.)
+  /tmp/RTT/src/rtt/core/environment.py:149: UserWarning: Sparse CSR tensor support is in beta state. If you miss a functionality in the sparse tensor support, please submit a feature request to https://github.com/pytorch/pytorch/issues. (Triggered internally at /__w/pytorch/pytorch/aten/src/ATen/SparseCsrTensorImpl.cpp:49.)
     self.P32 = torch.sparse_csr_tensor(indptr, c, vals64.to(torch.float32), size=(self.n, self.n))
 
 tests/test_dataset_adapters.py::test_facebook_mat_excludes_gender_features_and_keeps_unknown_nodes
 tests/test_dataset_adapters.py::test_facebook_mat_excludes_gender_features_and_keeps_unknown_nodes
 tests/test_dataset_adapters.py::test_facebook_mat_excludes_gender_features_and_keeps_unknown_nodes
 tests/test_dataset_adapters.py::test_facebook_mat_excludes_gender_features_and_keeps_unknown_nodes
-  /tmp/RTT/src/rtt/datasets/facebook100.py:23: DeprecationWarning: The default value for `spmatrix` is changing to `False` in v1.20.
+  /tmp/RTT/src/rtt/datasets/facebook100.py:25: DeprecationWarning: The default value for `spmatrix` is changing to `False` in v1.20.
           That means the default return type will be a sparse array.
           Unless you use * instead of @, ** for matrix power, or you depend
           on 2D shapes from e.g. `A.sum(axis=0)` it may not matter to you.
@@ -28,9 +28,9 @@ tests/test_dataset_adapters.py::test_facebook_mat_excludes_gender_features_and_k
     data = loadmat(file)
 
 tests/test_gate_training.py::test_adapter_starts_at_the_incumbent_and_does_not_store_it
-  /tmp/RTT/tests/test_gate_training.py:30: UserWarning: Converting a tensor with requires_grad=True to a scalar may lead to unexpected behavior.
+  /tmp/RTT/tests/test_gate_training.py:32: UserWarning: Converting a tensor with requires_grad=True to a scalar may lead to unexpected behavior.
   Consider using tensor.detach() first. (Triggered internally at /__w/pytorch/pytorch/torch/csrc/autograd/generated/python_variable_methods.cpp:820.)
     assert float(candidates[0].abs().max()) == 0.0 < float(candidates[1].abs().max())
 
 -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
-451 passed, 1 skipped, 7 warnings in 173.77s (0:02:53)
+453 passed, 1 skipped, 7 warnings in 129.98s (0:02:09)

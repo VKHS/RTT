@@ -5,7 +5,7 @@ Checks run on **2026-12-24** for version 1.3.0, from a fresh clone. The measured
 ## Result
 
 ```text
-451 passed, 1 skipped
+453 passed, 1 skipped
 ```
 
 The pytest output is in [tests.txt](tests.txt) and the environment in [environment.json](environment.json): Python 3.13, PyTorch 2.16 on two CPU cores, no GPU. The skipped test needs an Apple GPU. The remaining warnings concern the beta status of sparse CSR tensors in PyTorch and one overwritten array during a deprecated conversion; none is a failure. The public workflow runs the same suite and the examples for Python 3.11 and 3.13. A second one runs the tests of the guard on Windows and macOS.
@@ -20,7 +20,7 @@ The pytest output is in [tests.txt](tests.txt) and the environment in [environme
 | Reference architectures, Tent proposal, shared engine | 87 | Actual model continuations, molecular masking, ReLU kinks, zero steps and forced fallback, slopes and variances against direct computation, the study over six architectures on fixtures |
 | Dataset adapters, protocols and pipelines | 69 | Source formats, chronology, disjoint label roles, all eleven profiles from training to report on generated fixtures |
 | Frozen experiments and cluster launchers | 21 | Shards, refusal to resample, artifact hashes, mocked Slurm jobs |
-| Documentation, results and paper checks | 66 | Snippets of the README run, links resolve, every number of the measured sections follows from the records, 145 numbers of the paper |
+| Documentation, results and paper checks | 68 | Snippets of the README run, links resolve, the licenses are complete and every source file and figure names its author, every number of the measured sections follows from the records, 145 numbers of the paper |
 
 The adapters are tested on local files in the source formats. ogbn-arxiv, the other OGB datasets, Folktables and ImageNet were not downloaded.
 
