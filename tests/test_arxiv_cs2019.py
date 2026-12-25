@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Abdolvahab Khalili Sadaghiani
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """The arXiv citation-graph builder on a small hand-made release."""
 import gzip
 import json

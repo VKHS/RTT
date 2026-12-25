@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Abdolvahab Khalili Sadaghiani
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """Stable lazy facade over the computational modules.
 
 Each public object has one defining module. Cross-module references resolve here

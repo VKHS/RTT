@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Abdolvahab Khalili Sadaghiani
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """Exact row prices at the last depth, and the proposal that aims at the output frontier."""
 from __future__ import annotations
 

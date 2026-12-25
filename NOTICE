@@ -1,0 +1,6 @@
+Reference-Tail Trust (RTT)
+Copyright 2026 Abdolvahab Khalili Sadaghiani
+https://github.com/VKHS/RTT
+
+The method is described in "Reference-Tail Trust: Certified Probability Floors
+for Learned Updates Inside a Deployed Network", https://arxiv.org/abs/2609.34904.

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Abdolvahab Khalili Sadaghiani
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """Incumbent families with explicit, replayable internal-state transitions.
 
 The tensor state after transition ``l`` is the intervention point at depth ``l``.

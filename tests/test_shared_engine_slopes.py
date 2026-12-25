@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Abdolvahab Khalili Sadaghiani
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """Candidates, slopes and uncertainty of the shared engine, for every task it serves."""
 import math
 

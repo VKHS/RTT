@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Abdolvahab Khalili Sadaghiani
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """Generate the README figures for Reference-Tail Trust (RTT).
 
 Usage (from the repository root):
@@ -43,6 +45,9 @@ from scipy.stats import beta as beta_dist  # noqa: E402
 OUT = Path(__file__).resolve().parent
 WIDTH = 13.0  # inches; README images are shown about 880 px wide
 DPI = 170
+MARK = {"Author": "Abdolvahab Khalili Sadaghiani",
+        "Copyright": "Copyright 2026 Abdolvahab Khalili Sadaghiani. CC BY 4.0, https://creativecommons.org/licenses/by/4.0/. "
+                     "Source: https://github.com/VKHS/RTT"}          # stored inside every image
 
 # --------------------------------------------------------------------------
 # Palette and type
@@ -110,7 +115,7 @@ def _setup_style():
 
 def save(fig, name):
     path = OUT / f"{name}.png"
-    fig.savefig(path, dpi=DPI, facecolor="white")
+    fig.savefig(path, dpi=DPI, facecolor="white", metadata=MARK)
     plt.close(fig)
     print(f"wrote {path.relative_to(OUT.parents[1])}")
 

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Abdolvahab Khalili Sadaghiani
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """Real stage integration on explicit task-shaped synthetic fixtures."""
 import json
 from pathlib import Path

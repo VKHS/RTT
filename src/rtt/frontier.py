@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Abdolvahab Khalili Sadaghiani
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """Continuous probability-floor frontier from RTT, Theorem 2(i).
 
 This module implements the analytic active sets and continuous budget multiplier,

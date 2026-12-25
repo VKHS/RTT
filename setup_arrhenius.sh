@@ -1,4 +1,6 @@
 #!/bin/bash -l
+# SPDX-FileCopyrightText: 2026 Abdolvahab Khalili Sadaghiani
+# SPDX-License-Identifier: MIT OR Apache-2.0
 #SBATCH --account=naiss2025-5-643-gpu
 #SBATCH --partition=gpu
 #SBATCH --ntasks=1

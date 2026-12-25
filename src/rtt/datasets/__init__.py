@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Abdolvahab Khalili Sadaghiani
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """Loaders for every dataset family of the paper, and for the arXiv citation graph of the measured study."""
 from importlib import import_module
 from pathlib import Path

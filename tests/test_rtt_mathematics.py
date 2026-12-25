@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Abdolvahab Khalili Sadaghiani
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """Mathematical regression tests for RTT's reconstructed arxiv implementation.
 
 These small, independent numerical checks exercise actual continuation maps.

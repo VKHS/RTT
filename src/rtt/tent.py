@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Abdolvahab Khalili Sadaghiani
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """Independent, episodic Tent proposals for the last four ResNet-50 blocks.
 
 This module implements entropy minimization of batch-normalization affine

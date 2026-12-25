@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Abdolvahab Khalili Sadaghiani
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """Slurm orchestration checks using local mocks; no cluster jobs are submitted."""
 from __future__ import annotations
 

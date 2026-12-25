@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Abdolvahab Khalili Sadaghiani
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """Compatibility entry point for the modular native-arxiv RTT implementation.
 
 The computational implementation lives in ``src/rtt/core``. Dataset-specific

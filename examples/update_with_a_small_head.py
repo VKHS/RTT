@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Abdolvahab Khalili Sadaghiani
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """Update a deployed network without a second network, and keep a guarantee.
 
     python examples/update_with_a_small_head.py                # one split, a few seconds

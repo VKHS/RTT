@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Abdolvahab Khalili Sadaghiani
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """Independent Decimal endpoint checks use the checker's actual reference.
 
 The served bound and row bounds are also checked, so correcting the reference

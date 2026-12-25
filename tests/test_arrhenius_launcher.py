@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Abdolvahab Khalili Sadaghiani
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """Scheduler-contract tests with fake sbatch/srun; no real jobs are submitted."""
 import contextlib
 import csv

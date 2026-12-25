@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Abdolvahab Khalili Sadaghiani
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """Audit the registered policy of a finished native suite on calls of several sizes.
 
     python scripts/audit_call_size.py --suite <suite> --sizes 64 128 256 512 --calls 400 --workers 2 \

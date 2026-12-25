@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Abdolvahab Khalili Sadaghiani
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """Facebook100 MATLAB graphs with gender excluded from the feature matrix."""
 from pathlib import Path
 import numpy as np

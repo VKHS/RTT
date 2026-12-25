@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Abdolvahab Khalili Sadaghiani
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """Protocol tests exercise leakage, finite-sample ranks and failed-audit gates."""
 import json
 import math

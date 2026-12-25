@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Abdolvahab Khalili Sadaghiani
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """The numbers printed in the paper follow from its own text and from this code."""
 import json
 from pathlib import Path

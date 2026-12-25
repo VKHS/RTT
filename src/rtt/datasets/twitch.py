@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Abdolvahab Khalili Sadaghiani
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """Twitch-explicit language graphs in the original MUSAE CSV/JSON format."""
 import csv
 import json

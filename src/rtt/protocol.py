@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Abdolvahab Khalili Sadaghiani
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """Explicit data roles, call sampling, conformal ranks and complete-call summaries.
 
 These utilities describe the reconstructed experiment protocol. They do not turn

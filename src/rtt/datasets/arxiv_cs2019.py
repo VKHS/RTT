@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Abdolvahab Khalili Sadaghiani
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """arXiv computer-science citation graph with real submission years (to March 2019).
 
 Built from the dataset snapshot that Clement, Bierbaum, O'Keeffe and Alemi

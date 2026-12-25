@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Abdolvahab Khalili Sadaghiani
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """Write the readable tables of an exported study.
 
     python scripts/summarise_results.py results/arxiv_cs2019      # writes TABLES.md there

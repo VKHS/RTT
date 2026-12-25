@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Abdolvahab Khalili Sadaghiani
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """Behavioral tests for internal admission and the independent endpoint checker.
 
 These are numerical implementation checks, not benchmark experiments or a

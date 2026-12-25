@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Abdolvahab Khalili Sadaghiani
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """Serve one label-free ogbn-arxiv call from a completed RTT suite.
 
 This is a research inference utility. It does not turn the numerical checker

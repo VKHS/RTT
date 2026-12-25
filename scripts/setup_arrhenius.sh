@@ -1,4 +1,6 @@
 #!/bin/bash -l
+# SPDX-FileCopyrightText: 2026 Abdolvahab Khalili Sadaghiani
+# SPDX-License-Identifier: MIT OR Apache-2.0
 # Explicit environment creation/checking for the shared Arrhenius Arm GPU nodes.
 set -Eeuo pipefail
 umask 002

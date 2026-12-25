@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Abdolvahab Khalili Sadaghiani
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """ImageNet-C JPEG paths with stable class mappings and image-identity isolation."""
 import csv
 import json

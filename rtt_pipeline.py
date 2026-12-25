@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Abdolvahab Khalili Sadaghiani
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """Small, standard-library-only Slurm driver for the native ogbn-arxiv study.
 
 The numerical runner owns experiments. This file only freezes a core task plan,

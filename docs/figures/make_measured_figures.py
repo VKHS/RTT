@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Abdolvahab Khalili Sadaghiani
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """Draw the README figures that show numbers measured with this repository.
 
     python docs/figures/make_measured_figures.py                 # all of them
@@ -29,7 +31,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 
 from make_figures import (  # noqa: E402
-    BLUE, BLUE_RAMP, DPI, INC, INK, INK2, INK3, MUTE, ORANGE, VIOLET, WIDTH, Diagram, _setup_style, grid_x, grid_y, panel_title,
+    BLUE, BLUE_RAMP, DPI, INC, INK, INK2, INK3, MARK, MUTE, ORANGE, VIOLET, WIDTH, Diagram, _setup_style, grid_x, grid_y, panel_title,
 )
 
 ORANGE_TEXT = "#c04a12"          # orange dark enough for text on white
@@ -37,7 +39,7 @@ STUDY = ROOT / "results/arxiv_cs2019"
 
 
 def save(fig, name: str) -> None:
-    fig.savefig(HERE / name, dpi=DPI)
+    fig.savefig(HERE / name, dpi=DPI, metadata=MARK)
     plt.close(fig)
     print(f"docs/figures/{name}")
 
@@ -160,7 +162,8 @@ def motion(frames: int = 84) -> None:
         plt.close(fig)
     palette = pictures[int(0.75 * frames)].quantize(48, method=Image.Quantize.MEDIANCUT)
     pictures = [p.quantize(palette=palette, dither=Image.Dither.NONE) for p in pictures]
-    pictures[0].save(HERE / "guard_in_motion.gif", save_all=True, append_images=pictures[1:], duration=110, loop=0, optimize=False, disposal=1)
+    pictures[0].save(HERE / "guard_in_motion.gif", save_all=True, append_images=pictures[1:], duration=110, loop=0, optimize=False, disposal=1,
+                     comment=MARK["Copyright"].encode())
     print("docs/figures/guard_in_motion.gif")
 
 
@@ -581,7 +584,7 @@ def social() -> None:
     axis.set_ylabel("loss increase (nats)", fontsize=15)
     axis.text(12, 7.4, "new model", fontsize=17, color=ORANGE_TEXT, fontweight="semibold")
     axis.text(1.05, 0.85, "with the guarantee", fontsize=17, color=BLUE_RAMP[600], fontweight="semibold")
-    fig.savefig(HERE / "social_preview.png", dpi=100)
+    fig.savefig(HERE / "social_preview.png", dpi=100, metadata=MARK)
     plt.close(fig)
     print("docs/figures/social_preview.png")
 

@@ -1,4 +1,4 @@
-include README.md CHANGELOG.md CITATION.cff CONTRIBUTING.md SOURCE_PROVENANCE.json .gitattributes .gitignore
+include LICENSE-MIT LICENSE-APACHE LICENSE-CC-BY NOTICE README.md CHANGELOG.md CITATION.cff CONTRIBUTING.md SOURCE_PROVENANCE.json .gitattributes .gitignore
 include run_rtt_iclr2027_arrhenius.py run_rtt_iclr2027.sh setup_arrhenius.sh
 include rtt_pipeline.py rtt_frontier.py predict_rtt.py
 include requirements-arrhenius.txt requirements-cpu.txt

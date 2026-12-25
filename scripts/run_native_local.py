@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Abdolvahab Khalili Sadaghiani
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """Run a native RTT suite on one machine, without a scheduler.
 
     python scripts/run_native_local.py --suite outputs/cs2019 \

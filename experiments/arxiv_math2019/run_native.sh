@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Abdolvahab Khalili Sadaghiani
+# SPDX-License-Identifier: MIT OR Apache-2.0
 # The measured study of results/arxiv_math2019: three training runs, one after another, on one machine.
 #
 #   bash experiments/arxiv_math2019/run_native.sh [DIRECTORY] [extra options of run_native_local.py]

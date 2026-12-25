@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Abdolvahab Khalili Sadaghiani
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """One recipe, six frozen architectures: train, calibrate, select and audit each with several seeds.
 
     python experiments/arxiv_architectures/run.py --out outputs/architectures --workers 2

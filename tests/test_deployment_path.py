@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Abdolvahab Khalili Sadaghiani
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """Serving-path tests: nonzero admission, prefix reuse and whole-call fallback.
 
 All inputs and networks are deterministic and tiny. These checks require no OGB

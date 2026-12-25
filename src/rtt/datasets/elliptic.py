@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Abdolvahab Khalili Sadaghiani
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """Original Elliptic transaction CSVs with explicit temporal boundaries."""
 from pathlib import Path
 import csv

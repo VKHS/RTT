@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Abdolvahab Khalili Sadaghiani
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """The one-job launcher of the ogbn-arxiv core study, with a fake scheduler and a fake Python; nothing is submitted or trained."""
 import os
 from pathlib import Path

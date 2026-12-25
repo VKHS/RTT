@@ -1,10 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Abdolvahab Khalili Sadaghiani
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """The code blocks and relative links of the documentation must keep working."""
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
 import re
+import tomllib
 
 import numpy as np
+from PIL import Image
 import pytest
 import torch
 
@@ -12,6 +17,7 @@ from rtt.core import api as R
 from small_system import small_system
 
 ROOT = Path(__file__).resolve().parents[1]
+AUTHOR = "Abdolvahab Khalili Sadaghiani"
 PAGES = [ROOT / "README.md", ROOT / "CONTRIBUTING.md", *sorted((ROOT / "docs").glob("*.md")),
          *sorted((ROOT / "experiments").glob("*/README.md")), *sorted((ROOT / "results").rglob("*.md"))]
 
@@ -59,3 +65,32 @@ def test_relative_links_exist(page):
         if target.startswith(("http://", "https://", "mailto:", "#")):
             continue
         assert (page.parent / target.split("#")[0]).exists(), f"{page.relative_to(ROOT)} links to {target}"
+
+
+def test_licenses_are_complete_and_stated_everywhere():
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
+    assert project["license"] == "MIT OR Apache-2.0" and project["license-files"] == ["LICENSE-MIT", "LICENSE-APACHE", "NOTICE"]
+    mit, apache, notice = ((ROOT / name).read_text() for name in project["license-files"])
+    assert mit.startswith(f"MIT License\n\nCopyright (c) 2026 {AUTHOR}\n") and mit.endswith("\nSOFTWARE.\n") and f"Copyright 2026 {AUTHOR}\n" in notice
+    # the texts of apache.org/licenses/LICENSE-2.0.txt and creativecommons.org/licenses/by/4.0/legalcode.txt, unchanged
+    assert hashlib.sha256(apache.encode()).hexdigest() == "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    assert hashlib.sha256((ROOT / "LICENSE-CC-BY").read_bytes()).hexdigest() == "f5b745ef98087f531e719ee8ca6a96809444573ecc7173c6fa68eaad39b3cc3f"
+    assert "\nlicense:\n  - MIT\n  - Apache-2.0\n" in (ROOT / "CITATION.cff").read_text()
+    for page in ("README.md", "CONTRIBUTING.md", "CHANGELOG.md"):
+        assert all(f"({name})" in (ROOT / page).read_text() for name in ("LICENSE-MIT", "LICENSE-APACHE", "LICENSE-CC-BY"))
+
+
+def test_every_source_file_and_figure_names_its_author():
+    notice = f"# SPDX-FileCopyrightText: 2026 {AUTHOR}\n# SPDX-License-Identifier: MIT OR Apache-2.0\n"
+    folders = [ROOT / name for name in ("src", "scripts", "tests", "examples", "experiments", "docs")]
+    sources = [p for p in (*ROOT.glob("*"), *(q for folder in folders for q in folder.rglob("*"))) if p.suffix in (".py", ".sh")]
+    assert len(sources) > 150
+    for path in sources:
+        text = path.read_text(encoding="utf-8")
+        assert (text.split("\n", 1)[1] if text.startswith("#!") else text).startswith(notice), path
+    figures = [p for p in (ROOT / "docs/figures").iterdir() if p.suffix in (".png", ".gif")]
+    assert len(figures) > 20
+    for path in figures:
+        with Image.open(path) as image:
+            stored = image.info.get("Copyright") or image.info.get("comment", b"").decode()
+        assert stored.startswith(f"Copyright 2026 {AUTHOR}. CC BY 4.0, https://creativecommons.org/licenses/by/4.0/"), path

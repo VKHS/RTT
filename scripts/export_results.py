@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Abdolvahab Khalili Sadaghiani
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """Turn a finished native suite into a compact folder of results that can be committed.
 
     python scripts/export_results.py --suite <suite> --out results/<name> --commit <hash>

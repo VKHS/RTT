@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Abdolvahab Khalili Sadaghiani
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """The guard inside Hugging Face transformers, with two small models that are made on the spot."""
 import math
 from pathlib import Path

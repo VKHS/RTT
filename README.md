@@ -10,6 +10,7 @@
   <a href="https://colab.research.google.com/github/VKHS/RTT/blob/main/examples/replace_a_model.ipynb"><img alt="Open in Colab" src="https://colab.research.google.com/assets/colab-badge.svg"></a>
   <img alt="Python 3.11+" src="https://img.shields.io/badge/python-3.11%2B-3776ab.svg">
   <img alt="PyTorch 2" src="https://img.shields.io/badge/PyTorch-2.x-ee4c2c.svg">
+  <a href="#license"><img alt="License: MIT or Apache-2.0" src="https://img.shields.io/badge/license-MIT%20or%20Apache--2.0-2ea44f.svg"></a>
 </p>
 
 A new model is better on average and worse somewhere. RTT lets you serve it anyway:
@@ -38,7 +39,7 @@ python examples/replace_a_model.py --repeats 20   # the same over 20 random spli
 
 Over 20 random splits the guarded model has the lowest log-loss in all 20 and the highest accuracy in 19. On [four public data sets](#good-updates-and-broken-ones), broken updates that cost up to 61 points of accuracy cost at most 0.2 behind the guard, and good ones keep most of what they gain.
 
-**Contents.** [Guard your own update](#guard-your-own-update) · [Good and broken updates](#good-updates-and-broken-ones) · [Language models](#a-language-model-that-learns-something-new) · [The idea of the paper](#the-idea-of-the-paper-no-second-model-run) · [Measured here](#measured-with-this-repository) · [How it works, in pictures](#how-rtt-works-in-pictures) · [Reported in the paper](#results-reported-in-the-paper) · [The repository](#what-is-in-the-repository) · [Build on it](#build-on-it) · [Citation](#citation)
+**Contents.** [Guard your own update](#guard-your-own-update) · [Good and broken updates](#good-updates-and-broken-ones) · [Language models](#a-language-model-that-learns-something-new) · [The idea of the paper](#the-idea-of-the-paper-no-second-model-run) · [Measured here](#measured-with-this-repository) · [How it works, in pictures](#how-rtt-works-in-pictures) · [Reported in the paper](#results-reported-in-the-paper) · [The repository](#what-is-in-the-repository) · [Build on it](#build-on-it) · [Citation](#citation) · [License](#license)
 
 | Your update | What to use | What it costs |
 |---|---|---|
@@ -326,6 +327,8 @@ python experiments/ogbg_molpcba/run.py run --profile smoke --run-dir outputs/smo
 
 ## Build on it
 
+You may use, change and ship this code, in research and in products. The [license](#license) is MIT or Apache-2.0, as you prefer.
+
 - **Bring your own update.** Any module that suggests two displacements per node works, and the certificate holds for it from the first try. [The guide](docs/EXTENDING.md) has a tested template of 15 lines.
 - **Take on the open problem.** With the same prediction and budgets, a one-pass corrector gains 61.6 on the six networks above and RTT 58.8 ([tables](results/arxiv_architectures/TABLES.md)). A step at an earlier depth that knows more than the last hidden state could turn this around, or a bolder gate: in the paper's own engine [a quarter of the calibrated radius](results/arxiv_math2019/README.md) puts RTT ahead in two of three runs. One run on the six networks takes less than ten minutes and prints both numbers.
 - **Pick something from the [roadmap](docs/ROADMAP.md).** It starts with small, self-contained items: a JAX guard, a scikit-learn wrapper, multi-label floors.
@@ -346,3 +349,17 @@ Questions and ideas are welcome in the [issues](https://github.com/VKHS/RTT/issu
   url           = {https://arxiv.org/abs/2609.34904}
 }
 ```
+
+## License
+
+Copyright © 2026 Abdolvahab Khalili Sadaghiani. You may use, change and share everything here, also commercially. In return, the author's name stays on it.
+
+| What | License |
+|---|---|
+| **Code:** all programs and configurations, everything in `src`, and the snippets in the texts | [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option |
+| **Text, figures and recorded results:** the Markdown pages, the images in `docs/figures`, `results` and `validation` | [CC BY 4.0](LICENSE-CC-BY) |
+
+- **For code,** keep the copyright notice and the license text. Under Apache-2.0 the [NOTICE](NOTICE) goes along with every copy.
+- **For figures and texts,** name the author, link to the source and the license, and say what you changed. For example: *Abdolvahab Khalili Sadaghiani, [VKHS/RTT](https://github.com/VKHS/RTT), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), cropped.*
+
+Everything is provided as is, without warranty of any kind. None of the licenses allows the use of the author's name to endorse or advertise something. The data sets that the scripts download keep [their own terms](docs/DATA_SOURCES.md), and contributions are [licensed like the rest](CONTRIBUTING.md#license-of-contributions).

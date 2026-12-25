@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Abdolvahab Khalili Sadaghiani
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """Tiny CPU integration of real CLI stages, without a dataset download.
 
 This test deliberately uses few training/calibration examples. It checks wiring,

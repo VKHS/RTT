@@ -9,6 +9,9 @@ authors:
     affiliation: "Linköping University"
     orcid: "https://orcid.org/0000-0003-4870-2768"
 repository-code: "https://github.com/VKHS/RTT"
+license:
+  - MIT
+  - Apache-2.0
 preferred-citation:
   type: article
   title: "Reference-Tail Trust: Certified Probability Floors for Learned Updates Inside a Deployed Network"

@@ -1,4 +1,6 @@
 #!/bin/bash -l
+# SPDX-FileCopyrightText: 2026 Abdolvahab Khalili Sadaghiani
+# SPDX-License-Identifier: MIT OR Apache-2.0
 # RTT, its matched comparisons and a guarded fine-tuned model on ogbn-arxiv: three training runs, one after another, in one job.
 # Every run ends with a second look at RTT with a half and a quarter of its calibrated radius, beside the one-pass corrector.
 #
@@ -16,7 +18,7 @@
 set -Eeuo pipefail
 fail() { printf '[ERROR] %s\n' "$*" >&2; exit 1; }
 mode="${1:-}"
-case "$mode" in smoke|pilot|full) ;; *) sed -n '2,15p' "${BASH_SOURCE[0]}" | cut -c3-; exit 2 ;; esac
+case "$mode" in smoke|pilot|full) ;; *) sed -n '4,17p' "${BASH_SOURCE[0]}" | cut -c3-; exit 2 ;; esac
 repo="${RTT_CODE_DIR:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)}"
 export RTT_CODE_DIR="$repo"
 export RTT_BASE="${RTT_BASE:-/nobackup/proj/disk/naiss2025-6-428/from-alvis/tnnls}"

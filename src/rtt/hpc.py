@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Abdolvahab Khalili Sadaghiani
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """Immutable Slurm orchestration for the separate RTT dataset experiments.
 
 This module uses only the Python standard library. Numerical work belongs to

@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Abdolvahab Khalili Sadaghiani
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """Replace a model without losing what the old one could do.
 
     python examples/replace_a_model.py                # one split, table and figure, a few seconds

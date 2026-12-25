@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Abdolvahab Khalili Sadaghiani
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """RTT inside a network, end to end on a small generated citation graph.
 
     python examples/in_network.py            # about two minutes on a laptop CPU

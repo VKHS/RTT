@@ -21,7 +21,9 @@ Relative file paths inside `dataset.options`, including `npz`, `manifest`,
 `dataset.root` when the CLI resolves the configuration. The other adapters read
 the official files already present on disk;
 they do not obtain data through unofficial mirrors or silently substitute another
-benchmark. Data files are not included in the Git repository.
+benchmark. Data files are not included in the Git repository. They keep the terms
+of their sources: the [license of this repository](../README.md#license) covers its
+own code, texts, figures and recorded results.
 
 ## OGB node tasks
 

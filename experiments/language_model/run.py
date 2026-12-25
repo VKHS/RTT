@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Abdolvahab Khalili Sadaghiani
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """A language model learns a new kind of text, and the guard bounds what it can forget.
 
     python experiments/language_model/run.py --download --updates reviews speeches --seeds 1    # half an hour on one core

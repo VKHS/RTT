@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Abdolvahab Khalili Sadaghiani
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """A model update that helps at first and then collapses, served with and without a guard.
 
 Runs in about a minute on a laptop CPU and downloads nothing:

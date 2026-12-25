@@ -69,3 +69,18 @@ A pull request should explain the concrete issue, changed behavior, affected
 datasets, tests run and any remaining limitations. The repository's CI workflow
 checks source interfaces, CPU tests and packaging; cluster performance still
 requires a separate server run.
+
+## License of contributions
+
+Your contribution stays yours and is licensed like the rest of the repository:
+code under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), text, figures and
+recorded results under [CC BY 4.0](LICENSE-CC-BY). Unless you explicitly state
+otherwise, this holds for every contribution that you intentionally submit for
+inclusion, as defined in the Apache-2.0 license, without any additional terms or
+conditions.
+
+With a pull request you confirm that the contribution is your own work, or that you
+have the right to submit it under these licenses, as in the
+[Developer Certificate of Origin](https://developercertificate.org/). Where you build
+on code of somebody else, name the source and its license. New source files start
+with the two `SPDX` lines that all others have.

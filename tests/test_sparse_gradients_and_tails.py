@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Abdolvahab Khalili Sadaghiani
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """Edge-only gradients, restricted tangents, the local adjoint and the squaring bound."""
 import types
 

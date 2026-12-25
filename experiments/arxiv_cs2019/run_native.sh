@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Abdolvahab Khalili Sadaghiani
+# SPDX-License-Identifier: MIT OR Apache-2.0
 # The measured study of results/arxiv_cs2019, from download to report, on one machine.
 #
 #   bash experiments/arxiv_cs2019/run_native.sh [SUITE_DIRECTORY] [extra options of run_native_local.py]

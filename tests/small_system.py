@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Abdolvahab Khalili Sadaghiani
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """A small tanh-diffusion system on a synthetic graph, shared by several test modules."""
 from __future__ import annotations
 

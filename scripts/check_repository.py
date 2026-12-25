@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Abdolvahab Khalili Sadaghiani
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """Check dataset interfaces, source syntax, and distributable contents offline."""
 from __future__ import annotations
 
@@ -83,7 +85,8 @@ def check_archives(directory):
         raise RuntimeError("Expected a wheel and a source distribution from python -m build")
     required_wheel = {p.relative_to(ROOT / "src").as_posix()
                       for p in (ROOT / "src/rtt").rglob("*.py") if "__pycache__" not in p.parts}
-    required_source = {"README.md", "pyproject.toml", "CITATION.cff", "SOURCE_PROVENANCE.json", "docs/ARRHENIUS.md",
+    licenses = {"LICENSE-MIT", "LICENSE-APACHE", "NOTICE"}                    # of the code; the texts and figures add their own
+    required_source = {*licenses, "LICENSE-CC-BY", "README.md", "pyproject.toml", "CITATION.cff", "SOURCE_PROVENANCE.json", "docs/ARRHENIUS.md",
                        "configs/arxiv.json", "requirements-arrhenius.txt", "requirements-cpu.txt",
                        "experiments/ogbn_arxiv/run_native.py", "experiments/ogbn_arxiv/run_native.sh"}
     required_source.update(f"experiments/{name}/{filename}"
@@ -98,7 +101,8 @@ def check_archives(directory):
                 bad_member = source.testzip()
                 if bad_member:
                     raise RuntimeError(f"Corrupted wheel member: {bad_member}")
-            required = required_wheel
+            package = "-".join(archive.name.split("-")[:2])
+            required = required_wheel | {f"{package}.dist-info/licenses/{name}" for name in licenses}
         else:
             with tarfile.open(archive, "r:gz") as source:
                 members = {"/".join(Path(item.name).parts[1:]) for item in source.getmembers() if item.isfile()}

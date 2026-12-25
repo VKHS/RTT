@@ -1,4 +1,6 @@
 #!/bin/bash -l
+# SPDX-FileCopyrightText: 2026 Abdolvahab Khalili Sadaghiani
+# SPDX-License-Identifier: MIT OR Apache-2.0
 # Dataset-specific wrappers call this script from the Arrhenius login node.
 # All numerical work is submitted to Slurm; shared GPU jobs deliberately omit -N.
 set -Eeuo pipefail

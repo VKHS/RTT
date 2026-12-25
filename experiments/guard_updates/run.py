@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Abdolvahab Khalili Sadaghiani
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """Put the guard around six kinds of model updates, good and bad, on four public data sets.
 
     python experiments/guard_updates/run.py --datasets digits          # no download, under a minute

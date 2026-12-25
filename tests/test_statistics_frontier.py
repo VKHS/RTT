@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Abdolvahab Khalili Sadaghiani
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """Tests for budget allocation and audit validity, independent of benchmark results."""
 from __future__ import annotations
 

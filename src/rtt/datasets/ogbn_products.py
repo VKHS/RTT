@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Abdolvahab Khalili Sadaghiani
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """Official ogbn-products graph and sales-rank split; no fabricated years."""
 from pathlib import Path
 import numpy as np
